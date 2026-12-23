@@ -317,7 +317,7 @@ const handlers: Handlers = {
       secret_key_place: "keyring",
     };
   },
-  projects: () => vault.projects.map((entry) => ({ ...entry, stages: stageSummaries(entry) })),
+  projects: () => vault.projects.map(projectSummary),
   project: ({ id }) => {
     const entry = project(id);
     return {
@@ -339,7 +339,7 @@ const handlers: Handlers = {
     };
     vault.projects.push(entry);
     changed();
-    return { ...entry, stages: stageSummaries(entry) };
+    return projectSummary(entry);
   },
   update_project: ({ id, name, origin, stages }) => {
     const entry = project(id);
@@ -601,7 +601,12 @@ const handlers: Handlers = {
   }),
 };
 
-function stageSummaries(entry: MockProject) {
+/** A list row only: the keys and their values are left out, as the agent leaves them out. */
+function projectSummary({ id, name, origin, created_at, ...entry }: MockProject) {
+  return { id, name, origin, created_at, stages: stageSummaries(entry) };
+}
+
+function stageSummaries(entry: Pick<MockProject, "stages" | "keys">) {
   return entry.stages.map((stage) => ({
     ...stage,
     keys: entry.keys.filter((key) => key.stage === stage.name).length,

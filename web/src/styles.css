@@ -1,1 +1,299 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+
+/*
+ * The design tokens. Components use only these names; a raw color outside this file is a bug.
+ * The default Tailwind palette, radii and text sizes are removed so nothing else slips in.
+ */
+@theme {
+  --color-*: initial;
+  --color-page: #08090b;
+  --color-sidebar: #07080a;
+  --color-panel: #0f1217;
+  --color-raised: #151920;
+  --color-hover: #171b22;
+  --color-selected: #1b212b;
+  --color-field: #0b0d11;
+
+  --color-line: #20242b;
+  --color-line-strong: #303642;
+  --color-line-hover: #465064;
+
+  --color-ink: #edf0f6;
+  --color-soft: #aab6c8;
+  --color-muted: #7f8ea3;
+
+  --color-primary: #2456f0;
+  --color-primary-hover: #2e62f5;
+  --color-on-primary: #ffffff;
+  --color-focus: #5379ff;
+  --color-link: #7fa0ff;
+
+  --color-blue: #7890ff;
+  --color-blue-tint: #7890ff1c;
+  --color-green: #44ce91;
+  --color-green-tint: #44ce911a;
+  --color-yellow: #f2c464;
+  --color-yellow-tint: #f2c4641a;
+  --color-red: #f38b8b;
+  --color-red-tint: #f38b8b1a;
+  --color-red-solid: #c73a3a;
+  --color-red-hover: #d44545;
+  --color-purple: #a98bff;
+  --color-purple-tint: #a98bff1c;
+  --color-cyan: #4fc3f7;
+  --color-cyan-tint: #4fc3f71a;
+
+  --color-scrim: #000000a3;
+
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 18px;
+  --text-lg--line-height: 26px;
+  --text-xl: 22px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 30px;
+  --text-2xl--line-height: 36px;
+  --text-3xl: 34px;
+  --text-3xl--line-height: 40px;
+
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-*: initial;
+  --shadow-float: 0 12px 32px #000000a0, 0 2px 8px #00000066;
+
+  /* Heights: h-nav is a sidebar row, h-row a list row. */
+  --spacing-nav: 34px;
+  --spacing-row: 45px;
+  --spacing-control: 36px;
+  --spacing-control-sm: 30px;
+  --spacing-sidebar: 264px;
+  --spacing-rail: 66px;
+
+  /* Below `split` the sidebar is a rail and a detail pane is a drawer. */
+  --breakpoint-split: 1100px;
+  --breakpoint-wide: 1800px;
+
+  --default-transition-duration: 140ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --animate-spin: spin 0.8s linear infinite;
+  --animate-pulse: pulse 1.6s ease-in-out infinite;
+  --animate-fade-in: fade-in 140ms ease-out both;
+  --animate-fade-out: fade-out 140ms ease-in both;
+  --animate-pop-in: pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-pop-out: pop-out 140ms ease-in both;
+  --animate-slide-in: slide-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-slide-out: slide-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  --animate-drain: drain linear both;
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+  }
+  @keyframes pop-out {
+    to {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+  }
+  @keyframes slide-in {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes slide-out {
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes drain {
+    to {
+      transform: scaleX(0);
+    }
+  }
+}
+
+@layer base {
+  :root {
+    background: var(--color-page);
+    color: var(--color-ink);
+    color-scheme: dark;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  h1 {
+    font-size: var(--text-3xl);
+    line-height: var(--text-3xl--line-height);
+    font-weight: 650;
+    letter-spacing: -0.03em;
+  }
+
+  h2 {
+    font-size: var(--text-lg);
+    line-height: var(--text-lg--line-height);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: default;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--color-focus);
+  }
+
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: #5379ff59;
+  }
+
+  /* One ring, only for keyboard users. Fields draw it on their box instead, see `field-box`. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a303b transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+    }
+
+    .spinner {
+      animation-duration: 1.6s !important;
+      animation-iteration-count: infinite !important;
+    }
+  }
+}
+
+/* The box around a text field: it carries the border and the single focus ring. */
+@utility field-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-field);
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--default-transition-duration);
+
+  &:hover {
+    border-color: var(--color-line-hover);
+  }
+
+  &:has(input:focus-visible, textarea:focus-visible) {
+    border-color: var(--color-focus);
+    box-shadow: 0 0 0 1px var(--color-focus);
+  }
+
+  &:has([aria-invalid="true"]) {
+    border-color: var(--color-red);
+  }
+
+  & :is(input, textarea) {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    outline: none;
+  }
+}
+
+/* A surface one step above the page. */
+@utility panel {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-panel);
+}
+
+/* A floating surface: menus, listboxes, tooltips. */
+@utility floating {
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-raised);
+  box-shadow: var(--shadow-float);
+  color: var(--color-ink);
+}
+
+@utility section-label {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}

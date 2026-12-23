@@ -9,27 +9,704 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from "./routes/__root";
+import { Route as IndexRouteImport } from "./routes/index";
+import { Route as ActivityRouteImport } from "./routes/activity";
+import { Route as ApprovalsRouteImport } from "./routes/approvals";
+import { Route as FavoritesRouteImport } from "./routes/favorites";
+import { Route as GalleryRouteImport } from "./routes/gallery";
+import { Route as GeneratorRouteImport } from "./routes/generator";
+import { Route as ItemsRouteImport } from "./routes/items";
+import { Route as ReportRouteImport } from "./routes/report";
+import { Route as RestoreRouteImport } from "./routes/restore";
+import { Route as SettingsRouteImport } from "./routes/settings";
+import { Route as WelcomeRouteImport } from "./routes/welcome";
+import { Route as ApprovalsIndexRouteImport } from "./routes/approvals.index";
+import { Route as ApprovalsRulesRouteImport } from "./routes/approvals.rules";
+import { Route as FavoritesIndexRouteImport } from "./routes/favorites.index";
+import { Route as FavoritesItemIdRouteImport } from "./routes/favorites.$itemId";
+import { Route as ItemsIndexRouteImport } from "./routes/items.index";
+import { Route as ItemsItemIdRouteImport } from "./routes/items.$itemId";
+import { Route as ProjectsProjectIdRouteImport } from "./routes/projects.$projectId";
+import { Route as SettingsIndexRouteImport } from "./routes/settings.index";
+import { Route as SettingsAboutRouteImport } from "./routes/settings.about";
+import { Route as SettingsAgentsRouteImport } from "./routes/settings.agents";
+import { Route as SettingsAppearanceRouteImport } from "./routes/settings.appearance";
+import { Route as SettingsBackupRouteImport } from "./routes/settings.backup";
+import { Route as SettingsSecurityRouteImport } from "./routes/settings.security";
+import { Route as SettingsTransferRouteImport } from "./routes/settings.transfer";
+import { Route as ProjectsProjectIdIndexRouteImport } from "./routes/projects.$projectId.index";
+import { Route as ProjectsProjectIdCompareRouteImport } from "./routes/projects.$projectId.compare";
+import { Route as ProjectsProjectIdRunsRouteImport } from "./routes/projects.$projectId.runs";
+import { Route as ProjectsProjectIdSettingsRouteImport } from "./routes/projects.$projectId.settings";
+import { Route as ProjectsProjectIdStagesStageRouteImport } from "./routes/projects.$projectId.stages.$stage";
 
-export interface FileRoutesByFullPath {}
-export interface FileRoutesByTo {}
+const IndexRoute = IndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ActivityRoute = ActivityRouteImport.update({
+  id: "/activity",
+  path: "/activity",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ApprovalsRoute = ApprovalsRouteImport.update({
+  id: "/approvals",
+  path: "/approvals",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const FavoritesRoute = FavoritesRouteImport.update({
+  id: "/favorites",
+  path: "/favorites",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const GalleryRoute = GalleryRouteImport.update({
+  id: "/gallery",
+  path: "/gallery",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const GeneratorRoute = GeneratorRouteImport.update({
+  id: "/generator",
+  path: "/generator",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ItemsRoute = ItemsRouteImport.update({
+  id: "/items",
+  path: "/items",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ReportRoute = ReportRouteImport.update({
+  id: "/report",
+  path: "/report",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const RestoreRoute = RestoreRouteImport.update({
+  id: "/restore",
+  path: "/restore",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const SettingsRoute = SettingsRouteImport.update({
+  id: "/settings",
+  path: "/settings",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: "/welcome",
+  path: "/welcome",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ApprovalsIndexRoute = ApprovalsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => ApprovalsRoute,
+} as any);
+const ApprovalsRulesRoute = ApprovalsRulesRouteImport.update({
+  id: "/rules",
+  path: "/rules",
+  getParentRoute: () => ApprovalsRoute,
+} as any);
+const FavoritesIndexRoute = FavoritesIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => FavoritesRoute,
+} as any);
+const FavoritesItemIdRoute = FavoritesItemIdRouteImport.update({
+  id: "/$itemId",
+  path: "/$itemId",
+  getParentRoute: () => FavoritesRoute,
+} as any);
+const ItemsIndexRoute = ItemsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => ItemsRoute,
+} as any);
+const ItemsItemIdRoute = ItemsItemIdRouteImport.update({
+  id: "/$itemId",
+  path: "/$itemId",
+  getParentRoute: () => ItemsRoute,
+} as any);
+const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
+  id: "/projects/$projectId",
+  path: "/projects/$projectId",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsAboutRoute = SettingsAboutRouteImport.update({
+  id: "/about",
+  path: "/about",
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsAgentsRoute = SettingsAgentsRouteImport.update({
+  id: "/agents",
+  path: "/agents",
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
+  id: "/appearance",
+  path: "/appearance",
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsBackupRoute = SettingsBackupRouteImport.update({
+  id: "/backup",
+  path: "/backup",
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsSecurityRoute = SettingsSecurityRouteImport.update({
+  id: "/security",
+  path: "/security",
+  getParentRoute: () => SettingsRoute,
+} as any);
+const SettingsTransferRoute = SettingsTransferRouteImport.update({
+  id: "/transfer",
+  path: "/transfer",
+  getParentRoute: () => SettingsRoute,
+} as any);
+const ProjectsProjectIdIndexRoute = ProjectsProjectIdIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => ProjectsProjectIdRoute,
+} as any);
+const ProjectsProjectIdCompareRoute =
+  ProjectsProjectIdCompareRouteImport.update({
+    id: "/compare",
+    path: "/compare",
+    getParentRoute: () => ProjectsProjectIdRoute,
+  } as any);
+const ProjectsProjectIdRunsRoute = ProjectsProjectIdRunsRouteImport.update({
+  id: "/runs",
+  path: "/runs",
+  getParentRoute: () => ProjectsProjectIdRoute,
+} as any);
+const ProjectsProjectIdSettingsRoute =
+  ProjectsProjectIdSettingsRouteImport.update({
+    id: "/settings",
+    path: "/settings",
+    getParentRoute: () => ProjectsProjectIdRoute,
+  } as any);
+const ProjectsProjectIdStagesStageRoute =
+  ProjectsProjectIdStagesStageRouteImport.update({
+    id: "/stages/$stage",
+    path: "/stages/$stage",
+    getParentRoute: () => ProjectsProjectIdRoute,
+  } as any);
+
+export interface FileRoutesByFullPath {
+  "/": typeof IndexRoute;
+  "/activity": typeof ActivityRoute;
+  "/approvals": typeof ApprovalsRouteWithChildren;
+  "/favorites": typeof FavoritesRouteWithChildren;
+  "/gallery": typeof GalleryRoute;
+  "/generator": typeof GeneratorRoute;
+  "/items": typeof ItemsRouteWithChildren;
+  "/report": typeof ReportRoute;
+  "/restore": typeof RestoreRoute;
+  "/settings": typeof SettingsRouteWithChildren;
+  "/welcome": typeof WelcomeRoute;
+  "/approvals/rules": typeof ApprovalsRulesRoute;
+  "/favorites/$itemId": typeof FavoritesItemIdRoute;
+  "/items/$itemId": typeof ItemsItemIdRoute;
+  "/projects/$projectId": typeof ProjectsProjectIdRouteWithChildren;
+  "/settings/about": typeof SettingsAboutRoute;
+  "/settings/agents": typeof SettingsAgentsRoute;
+  "/settings/appearance": typeof SettingsAppearanceRoute;
+  "/settings/backup": typeof SettingsBackupRoute;
+  "/settings/security": typeof SettingsSecurityRoute;
+  "/settings/transfer": typeof SettingsTransferRoute;
+  "/approvals/": typeof ApprovalsIndexRoute;
+  "/favorites/": typeof FavoritesIndexRoute;
+  "/items/": typeof ItemsIndexRoute;
+  "/settings/": typeof SettingsIndexRoute;
+  "/projects/$projectId/compare": typeof ProjectsProjectIdCompareRoute;
+  "/projects/$projectId/runs": typeof ProjectsProjectIdRunsRoute;
+  "/projects/$projectId/settings": typeof ProjectsProjectIdSettingsRoute;
+  "/projects/$projectId/": typeof ProjectsProjectIdIndexRoute;
+  "/projects/$projectId/stages/$stage": typeof ProjectsProjectIdStagesStageRoute;
+}
+export interface FileRoutesByTo {
+  "/": typeof IndexRoute;
+  "/activity": typeof ActivityRoute;
+  "/gallery": typeof GalleryRoute;
+  "/generator": typeof GeneratorRoute;
+  "/report": typeof ReportRoute;
+  "/restore": typeof RestoreRoute;
+  "/welcome": typeof WelcomeRoute;
+  "/approvals/rules": typeof ApprovalsRulesRoute;
+  "/favorites/$itemId": typeof FavoritesItemIdRoute;
+  "/items/$itemId": typeof ItemsItemIdRoute;
+  "/settings/about": typeof SettingsAboutRoute;
+  "/settings/agents": typeof SettingsAgentsRoute;
+  "/settings/appearance": typeof SettingsAppearanceRoute;
+  "/settings/backup": typeof SettingsBackupRoute;
+  "/settings/security": typeof SettingsSecurityRoute;
+  "/settings/transfer": typeof SettingsTransferRoute;
+  "/approvals": typeof ApprovalsIndexRoute;
+  "/favorites": typeof FavoritesIndexRoute;
+  "/items": typeof ItemsIndexRoute;
+  "/settings": typeof SettingsIndexRoute;
+  "/projects/$projectId/compare": typeof ProjectsProjectIdCompareRoute;
+  "/projects/$projectId/runs": typeof ProjectsProjectIdRunsRoute;
+  "/projects/$projectId/settings": typeof ProjectsProjectIdSettingsRoute;
+  "/projects/$projectId": typeof ProjectsProjectIdIndexRoute;
+  "/projects/$projectId/stages/$stage": typeof ProjectsProjectIdStagesStageRoute;
+}
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
+  "/": typeof IndexRoute;
+  "/activity": typeof ActivityRoute;
+  "/approvals": typeof ApprovalsRouteWithChildren;
+  "/favorites": typeof FavoritesRouteWithChildren;
+  "/gallery": typeof GalleryRoute;
+  "/generator": typeof GeneratorRoute;
+  "/items": typeof ItemsRouteWithChildren;
+  "/report": typeof ReportRoute;
+  "/restore": typeof RestoreRoute;
+  "/settings": typeof SettingsRouteWithChildren;
+  "/welcome": typeof WelcomeRoute;
+  "/approvals/rules": typeof ApprovalsRulesRoute;
+  "/favorites/$itemId": typeof FavoritesItemIdRoute;
+  "/items/$itemId": typeof ItemsItemIdRoute;
+  "/projects/$projectId": typeof ProjectsProjectIdRouteWithChildren;
+  "/settings/about": typeof SettingsAboutRoute;
+  "/settings/agents": typeof SettingsAgentsRoute;
+  "/settings/appearance": typeof SettingsAppearanceRoute;
+  "/settings/backup": typeof SettingsBackupRoute;
+  "/settings/security": typeof SettingsSecurityRoute;
+  "/settings/transfer": typeof SettingsTransferRoute;
+  "/approvals/": typeof ApprovalsIndexRoute;
+  "/favorites/": typeof FavoritesIndexRoute;
+  "/items/": typeof ItemsIndexRoute;
+  "/settings/": typeof SettingsIndexRoute;
+  "/projects/$projectId/compare": typeof ProjectsProjectIdCompareRoute;
+  "/projects/$projectId/runs": typeof ProjectsProjectIdRunsRoute;
+  "/projects/$projectId/settings": typeof ProjectsProjectIdSettingsRoute;
+  "/projects/$projectId/": typeof ProjectsProjectIdIndexRoute;
+  "/projects/$projectId/stages/$stage": typeof ProjectsProjectIdStagesStageRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: never;
+  fullPaths:
+    | "/"
+    | "/activity"
+    | "/approvals"
+    | "/favorites"
+    | "/gallery"
+    | "/generator"
+    | "/items"
+    | "/report"
+    | "/restore"
+    | "/settings"
+    | "/welcome"
+    | "/approvals/rules"
+    | "/favorites/$itemId"
+    | "/items/$itemId"
+    | "/projects/$projectId"
+    | "/settings/about"
+    | "/settings/agents"
+    | "/settings/appearance"
+    | "/settings/backup"
+    | "/settings/security"
+    | "/settings/transfer"
+    | "/approvals/"
+    | "/favorites/"
+    | "/items/"
+    | "/settings/"
+    | "/projects/$projectId/compare"
+    | "/projects/$projectId/runs"
+    | "/projects/$projectId/settings"
+    | "/projects/$projectId/"
+    | "/projects/$projectId/stages/$stage";
   fileRoutesByTo: FileRoutesByTo;
-  to: never;
-  id: "__root__";
+  to:
+    | "/"
+    | "/activity"
+    | "/gallery"
+    | "/generator"
+    | "/report"
+    | "/restore"
+    | "/welcome"
+    | "/approvals/rules"
+    | "/favorites/$itemId"
+    | "/items/$itemId"
+    | "/settings/about"
+    | "/settings/agents"
+    | "/settings/appearance"
+    | "/settings/backup"
+    | "/settings/security"
+    | "/settings/transfer"
+    | "/approvals"
+    | "/favorites"
+    | "/items"
+    | "/settings"
+    | "/projects/$projectId/compare"
+    | "/projects/$projectId/runs"
+    | "/projects/$projectId/settings"
+    | "/projects/$projectId"
+    | "/projects/$projectId/stages/$stage";
+  id:
+    | "__root__"
+    | "/"
+    | "/activity"
+    | "/approvals"
+    | "/favorites"
+    | "/gallery"
+    | "/generator"
+    | "/items"
+    | "/report"
+    | "/restore"
+    | "/settings"
+    | "/welcome"
+    | "/approvals/rules"
+    | "/favorites/$itemId"
+    | "/items/$itemId"
+    | "/projects/$projectId"
+    | "/settings/about"
+    | "/settings/agents"
+    | "/settings/appearance"
+    | "/settings/backup"
+    | "/settings/security"
+    | "/settings/transfer"
+    | "/approvals/"
+    | "/favorites/"
+    | "/items/"
+    | "/settings/"
+    | "/projects/$projectId/compare"
+    | "/projects/$projectId/runs"
+    | "/projects/$projectId/settings"
+    | "/projects/$projectId/"
+    | "/projects/$projectId/stages/$stage";
   fileRoutesById: FileRoutesById;
 }
-export interface RootRouteChildren {}
-
-declare module "@tanstack/react-router" {
-  interface FileRoutesByPath {}
+export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute;
+  ActivityRoute: typeof ActivityRoute;
+  ApprovalsRoute: typeof ApprovalsRouteWithChildren;
+  FavoritesRoute: typeof FavoritesRouteWithChildren;
+  GalleryRoute: typeof GalleryRoute;
+  GeneratorRoute: typeof GeneratorRoute;
+  ItemsRoute: typeof ItemsRouteWithChildren;
+  ReportRoute: typeof ReportRoute;
+  RestoreRoute: typeof RestoreRoute;
+  SettingsRoute: typeof SettingsRouteWithChildren;
+  WelcomeRoute: typeof WelcomeRoute;
+  ProjectsProjectIdRoute: typeof ProjectsProjectIdRouteWithChildren;
 }
 
-const rootRouteChildren: RootRouteChildren = {};
+declare module "@tanstack/react-router" {
+  interface FileRoutesByPath {
+    "/": {
+      id: "/";
+      path: "/";
+      fullPath: "/";
+      preLoaderRoute: typeof IndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/activity": {
+      id: "/activity";
+      path: "/activity";
+      fullPath: "/activity";
+      preLoaderRoute: typeof ActivityRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/approvals": {
+      id: "/approvals";
+      path: "/approvals";
+      fullPath: "/approvals";
+      preLoaderRoute: typeof ApprovalsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/favorites": {
+      id: "/favorites";
+      path: "/favorites";
+      fullPath: "/favorites";
+      preLoaderRoute: typeof FavoritesRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/gallery": {
+      id: "/gallery";
+      path: "/gallery";
+      fullPath: "/gallery";
+      preLoaderRoute: typeof GalleryRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/generator": {
+      id: "/generator";
+      path: "/generator";
+      fullPath: "/generator";
+      preLoaderRoute: typeof GeneratorRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/items": {
+      id: "/items";
+      path: "/items";
+      fullPath: "/items";
+      preLoaderRoute: typeof ItemsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/report": {
+      id: "/report";
+      path: "/report";
+      fullPath: "/report";
+      preLoaderRoute: typeof ReportRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/restore": {
+      id: "/restore";
+      path: "/restore";
+      fullPath: "/restore";
+      preLoaderRoute: typeof RestoreRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings": {
+      id: "/settings";
+      path: "/settings";
+      fullPath: "/settings";
+      preLoaderRoute: typeof SettingsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/welcome": {
+      id: "/welcome";
+      path: "/welcome";
+      fullPath: "/welcome";
+      preLoaderRoute: typeof WelcomeRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/approvals/": {
+      id: "/approvals/";
+      path: "/";
+      fullPath: "/approvals/";
+      preLoaderRoute: typeof ApprovalsIndexRouteImport;
+      parentRoute: typeof ApprovalsRoute;
+    };
+    "/approvals/rules": {
+      id: "/approvals/rules";
+      path: "/rules";
+      fullPath: "/approvals/rules";
+      preLoaderRoute: typeof ApprovalsRulesRouteImport;
+      parentRoute: typeof ApprovalsRoute;
+    };
+    "/favorites/": {
+      id: "/favorites/";
+      path: "/";
+      fullPath: "/favorites/";
+      preLoaderRoute: typeof FavoritesIndexRouteImport;
+      parentRoute: typeof FavoritesRoute;
+    };
+    "/favorites/$itemId": {
+      id: "/favorites/$itemId";
+      path: "/$itemId";
+      fullPath: "/favorites/$itemId";
+      preLoaderRoute: typeof FavoritesItemIdRouteImport;
+      parentRoute: typeof FavoritesRoute;
+    };
+    "/items/": {
+      id: "/items/";
+      path: "/";
+      fullPath: "/items/";
+      preLoaderRoute: typeof ItemsIndexRouteImport;
+      parentRoute: typeof ItemsRoute;
+    };
+    "/items/$itemId": {
+      id: "/items/$itemId";
+      path: "/$itemId";
+      fullPath: "/items/$itemId";
+      preLoaderRoute: typeof ItemsItemIdRouteImport;
+      parentRoute: typeof ItemsRoute;
+    };
+    "/projects/$projectId": {
+      id: "/projects/$projectId";
+      path: "/projects/$projectId";
+      fullPath: "/projects/$projectId";
+      preLoaderRoute: typeof ProjectsProjectIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/": {
+      id: "/settings/";
+      path: "/";
+      fullPath: "/settings/";
+      preLoaderRoute: typeof SettingsIndexRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    "/settings/about": {
+      id: "/settings/about";
+      path: "/about";
+      fullPath: "/settings/about";
+      preLoaderRoute: typeof SettingsAboutRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    "/settings/agents": {
+      id: "/settings/agents";
+      path: "/agents";
+      fullPath: "/settings/agents";
+      preLoaderRoute: typeof SettingsAgentsRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    "/settings/appearance": {
+      id: "/settings/appearance";
+      path: "/appearance";
+      fullPath: "/settings/appearance";
+      preLoaderRoute: typeof SettingsAppearanceRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    "/settings/backup": {
+      id: "/settings/backup";
+      path: "/backup";
+      fullPath: "/settings/backup";
+      preLoaderRoute: typeof SettingsBackupRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    "/settings/security": {
+      id: "/settings/security";
+      path: "/security";
+      fullPath: "/settings/security";
+      preLoaderRoute: typeof SettingsSecurityRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    "/settings/transfer": {
+      id: "/settings/transfer";
+      path: "/transfer";
+      fullPath: "/settings/transfer";
+      preLoaderRoute: typeof SettingsTransferRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
+    "/projects/$projectId/": {
+      id: "/projects/$projectId/";
+      path: "/";
+      fullPath: "/projects/$projectId/";
+      preLoaderRoute: typeof ProjectsProjectIdIndexRouteImport;
+      parentRoute: typeof ProjectsProjectIdRoute;
+    };
+    "/projects/$projectId/compare": {
+      id: "/projects/$projectId/compare";
+      path: "/compare";
+      fullPath: "/projects/$projectId/compare";
+      preLoaderRoute: typeof ProjectsProjectIdCompareRouteImport;
+      parentRoute: typeof ProjectsProjectIdRoute;
+    };
+    "/projects/$projectId/runs": {
+      id: "/projects/$projectId/runs";
+      path: "/runs";
+      fullPath: "/projects/$projectId/runs";
+      preLoaderRoute: typeof ProjectsProjectIdRunsRouteImport;
+      parentRoute: typeof ProjectsProjectIdRoute;
+    };
+    "/projects/$projectId/settings": {
+      id: "/projects/$projectId/settings";
+      path: "/settings";
+      fullPath: "/projects/$projectId/settings";
+      preLoaderRoute: typeof ProjectsProjectIdSettingsRouteImport;
+      parentRoute: typeof ProjectsProjectIdRoute;
+    };
+    "/projects/$projectId/stages/$stage": {
+      id: "/projects/$projectId/stages/$stage";
+      path: "/stages/$stage";
+      fullPath: "/projects/$projectId/stages/$stage";
+      preLoaderRoute: typeof ProjectsProjectIdStagesStageRouteImport;
+      parentRoute: typeof ProjectsProjectIdRoute;
+    };
+  }
+}
+
+interface ApprovalsRouteChildren {
+  ApprovalsRulesRoute: typeof ApprovalsRulesRoute;
+  ApprovalsIndexRoute: typeof ApprovalsIndexRoute;
+}
+
+const ApprovalsRouteChildren: ApprovalsRouteChildren = {
+  ApprovalsRulesRoute: ApprovalsRulesRoute,
+  ApprovalsIndexRoute: ApprovalsIndexRoute,
+};
+
+const ApprovalsRouteWithChildren = ApprovalsRoute._addFileChildren(
+  ApprovalsRouteChildren,
+);
+
+interface FavoritesRouteChildren {
+  FavoritesItemIdRoute: typeof FavoritesItemIdRoute;
+  FavoritesIndexRoute: typeof FavoritesIndexRoute;
+}
+
+const FavoritesRouteChildren: FavoritesRouteChildren = {
+  FavoritesItemIdRoute: FavoritesItemIdRoute,
+  FavoritesIndexRoute: FavoritesIndexRoute,
+};
+
+const FavoritesRouteWithChildren = FavoritesRoute._addFileChildren(
+  FavoritesRouteChildren,
+);
+
+interface ItemsRouteChildren {
+  ItemsItemIdRoute: typeof ItemsItemIdRoute;
+  ItemsIndexRoute: typeof ItemsIndexRoute;
+}
+
+const ItemsRouteChildren: ItemsRouteChildren = {
+  ItemsItemIdRoute: ItemsItemIdRoute,
+  ItemsIndexRoute: ItemsIndexRoute,
+};
+
+const ItemsRouteWithChildren = ItemsRoute._addFileChildren(ItemsRouteChildren);
+
+interface SettingsRouteChildren {
+  SettingsAboutRoute: typeof SettingsAboutRoute;
+  SettingsAgentsRoute: typeof SettingsAgentsRoute;
+  SettingsAppearanceRoute: typeof SettingsAppearanceRoute;
+  SettingsBackupRoute: typeof SettingsBackupRoute;
+  SettingsSecurityRoute: typeof SettingsSecurityRoute;
+  SettingsTransferRoute: typeof SettingsTransferRoute;
+  SettingsIndexRoute: typeof SettingsIndexRoute;
+}
+
+const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsAboutRoute: SettingsAboutRoute,
+  SettingsAgentsRoute: SettingsAgentsRoute,
+  SettingsAppearanceRoute: SettingsAppearanceRoute,
+  SettingsBackupRoute: SettingsBackupRoute,
+  SettingsSecurityRoute: SettingsSecurityRoute,
+  SettingsTransferRoute: SettingsTransferRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+};
+
+const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
+  SettingsRouteChildren,
+);
+
+interface ProjectsProjectIdRouteChildren {
+  ProjectsProjectIdCompareRoute: typeof ProjectsProjectIdCompareRoute;
+  ProjectsProjectIdRunsRoute: typeof ProjectsProjectIdRunsRoute;
+  ProjectsProjectIdSettingsRoute: typeof ProjectsProjectIdSettingsRoute;
+  ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute;
+  ProjectsProjectIdStagesStageRoute: typeof ProjectsProjectIdStagesStageRoute;
+}
+
+const ProjectsProjectIdRouteChildren: ProjectsProjectIdRouteChildren = {
+  ProjectsProjectIdCompareRoute: ProjectsProjectIdCompareRoute,
+  ProjectsProjectIdRunsRoute: ProjectsProjectIdRunsRoute,
+  ProjectsProjectIdSettingsRoute: ProjectsProjectIdSettingsRoute,
+  ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
+  ProjectsProjectIdStagesStageRoute: ProjectsProjectIdStagesStageRoute,
+};
+
+const ProjectsProjectIdRouteWithChildren =
+  ProjectsProjectIdRoute._addFileChildren(ProjectsProjectIdRouteChildren);
+
+const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
+  ActivityRoute: ActivityRoute,
+  ApprovalsRoute: ApprovalsRouteWithChildren,
+  FavoritesRoute: FavoritesRouteWithChildren,
+  GalleryRoute: GalleryRoute,
+  GeneratorRoute: GeneratorRoute,
+  ItemsRoute: ItemsRouteWithChildren,
+  ReportRoute: ReportRoute,
+  RestoreRoute: RestoreRoute,
+  SettingsRoute: SettingsRouteWithChildren,
+  WelcomeRoute: WelcomeRoute,
+  ProjectsProjectIdRoute: ProjectsProjectIdRouteWithChildren,
+};
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>();
