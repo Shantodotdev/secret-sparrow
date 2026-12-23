@@ -6,7 +6,7 @@ use std::{
     fs::{self, DirBuilder, File, OpenOptions, Permissions},
     io::{Read, Seek, SeekFrom, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use zeroize::Zeroizing;
 
@@ -81,10 +81,15 @@ pub fn read_limited(path: &Path, limit: u64) -> Result<Zeroizing<Vec<u8>>> {
     Ok(data)
 }
 
-/// Replaces a file in one step: writes a temporary file next to it, syncs it and renames it.
-///
-/// A symlink at `path` is replaced, never followed.
-pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+/// New content for a file, already synced to disk under a temporary name beside it. It is removed
+/// when dropped without [`Prepared::replace`].
+pub struct Prepared {
+    file: tempfile::NamedTempFile,
+    path: PathBuf,
+}
+
+/// Writes new content next to a file without touching the file yet.
+pub fn prepare(path: &Path, data: &[u8]) -> Result<Prepared> {
     let folder = path
         .parent()
         .filter(|folder| !folder.as_os_str().is_empty())
@@ -98,10 +103,28 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
         .map_err(failed)?;
     file.write_all(data).map_err(failed)?;
     file.as_file().sync_all().map_err(failed)?;
-    file.persist(path).map_err(|error| failed(error.error))?;
-    File::open(folder).and_then(|folder| folder.sync_all()).map_err(failed)?;
 
-    Ok(())
+    Ok(Prepared { file, path: path.to_owned() })
+}
+
+impl Prepared {
+    /// Puts the new content in place in one step. A symlink there is replaced, never followed.
+    pub fn replace(self) -> Result<()> {
+        let failed = |error| Error::io(format!("write {}", self.path.display()), error);
+        self.file.persist(&self.path).map_err(|error| failed(error.error))?;
+
+        self.path
+            .parent()
+            .map_or(Ok(()), |folder| File::open(folder).and_then(|folder| folder.sync_all()))
+            .map_err(failed)
+    }
+}
+
+/// Replaces a file in one step: writes a temporary file next to it, syncs it and renames it.
+///
+/// A symlink at `path` is replaced, never followed.
+pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    prepare(path, data)?.replace()
 }
 
 /// Overwrites a file with zeros and removes it.

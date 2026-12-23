@@ -54,9 +54,13 @@ impl Store {
     }
 
     /// Replaces the vault in one step, and keeps the version before it as the newest copy.
+    ///
+    /// The copies move only after the new file is safely on disk, so a full disk cannot push the
+    /// earlier versions out.
     pub fn save(&self, file: &[u8]) -> Result<()> {
+        let prepared = files::prepare(&self.vault_path(), file)?;
         self.keep_copy()?;
-        files::write_atomic(&self.vault_path(), file)
+        prepared.replace()
     }
 
     /// Path of a kept copy. Number 1 is the newest.
