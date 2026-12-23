@@ -78,10 +78,12 @@ impl Key {
 
     /// Opens sealed data. Fails when the key, the context or any byte differs.
     pub fn open(&self, context: &[u8], sealed: &Sealed) -> Result<Zeroizing<Vec<u8>>> {
-        self.cipher()
-            .decrypt(&XNonce::from(sealed.nonce), Payload { msg: &sealed.data, aad: context })
-            .map(Zeroizing::new)
-            .map_err(|_| Error::Tampered("sealed data does not match its key and place"))
+        self.opener().open(context, sealed)
+    }
+
+    /// Prepares to open many pieces of sealed data, also from several threads.
+    pub fn opener(&self) -> Opener {
+        Opener(self.cipher())
     }
 
     /// Seals another key under this one.
@@ -129,6 +131,20 @@ impl Key {
     fn mac(&self) -> Result<Hmac<Sha256>> {
         <Hmac<Sha256> as KeyInit>::new_from_slice(self.0.borrow().as_slice())
             .map_err(|_| Error::Crypto("invalid authentication key"))
+    }
+}
+
+/// Opens data sealed with one key. It holds a copy of the key in ordinary memory, wiped when
+/// dropped, so keep it only as long as the work takes.
+pub struct Opener(XChaCha20Poly1305);
+
+impl Opener {
+    /// See [`Key::open`].
+    pub fn open(&self, context: &[u8], sealed: &Sealed) -> Result<Zeroizing<Vec<u8>>> {
+        self.0
+            .decrypt(&XNonce::from(sealed.nonce), Payload { msg: &sealed.data, aad: context })
+            .map(Zeroizing::new)
+            .map_err(|_| Error::Tampered("sealed data does not match its key and place"))
     }
 }
 

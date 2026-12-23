@@ -14,6 +14,7 @@ use crate::{
     secret::to_secret_json,
 };
 use serde::{Serialize, de::DeserializeOwned};
+use std::{num::NonZero, thread};
 
 /// Plain text is padded to a multiple of this, so a file does not show exact value lengths.
 const PADDING: usize = 64;
@@ -75,6 +76,19 @@ impl PersonalKeys {
     /// would have as an env value, so nothing the CLI can see tells the two are equal.
     pub fn fingerprint(&self, value: &SecretText) -> Result<Option<String>> {
         self.fingerprints.fingerprint(value)
+    }
+
+    /// A keyed digest that names a combination of texts without showing them, for a lookup table
+    /// in memory.
+    pub fn digest(&self, parts: &[&str]) -> Result<[u8; 32]> {
+        let lengths: Vec<[u8; 8]> =
+            parts.iter().map(|part| (part.len() as u64).to_le_bytes()).collect();
+        let mut pieces: Vec<&[u8]> = vec![b"digest\0"];
+        for (length, part) in lengths.iter().zip(parts) {
+            pieces.extend([length.as_slice(), part.as_bytes()]);
+        }
+
+        self.fingerprints.authenticate(&pieces)
     }
 }
 
@@ -298,16 +312,46 @@ impl Vault {
         let sealed = self.items.get(&(space, id)).ok_or(Error::NotFound)?;
         let plain = key.open(&format::item_context(&self.id(), space, &id), sealed)?;
 
-        // The error text of serde_json could quote the value, so it is dropped.
-        serde_json::from_slice(&plain).map_err(|_| Error::Damaged("an item cannot be read"))
+        read_plain(&plain)
     }
 
-    fn open_all<T: DeserializeOwned>(&self, space: Namespace, key: &Key) -> Result<Vec<(Id, T)>> {
-        self.items
-            .keys()
-            .filter(|(namespace, _)| *namespace == space)
-            .map(|(_, id)| Ok((*id, self.open_item(space, key, *id)?)))
-            .collect()
+    /// Opens every item of a namespace. A large vault is spread over the processors.
+    fn open_all<T: DeserializeOwned + Send>(
+        &self,
+        space: Namespace,
+        key: &Key,
+    ) -> Result<Vec<(Id, T)>> {
+        const WORTH_A_THREAD: usize = 250;
+
+        let items: Vec<(Id, &Sealed)> = self
+            .items
+            .range((space, Id::from_bytes([0; 16]))..=(space, Id::from_bytes([0xff; 16])))
+            .map(|((_, id), sealed)| (*id, sealed))
+            .collect();
+        let opener = key.opener();
+        let open = |(id, sealed): &(Id, &Sealed)| {
+            let plain = opener.open(&format::item_context(&self.id(), space, id), sealed)?;
+            Ok((*id, read_plain(&plain)?))
+        };
+
+        let processors = thread::available_parallelism().map_or(1, NonZero::get);
+        let share = items.len().div_ceil(processors).max(WORTH_A_THREAD);
+        if items.len() <= share {
+            return items.iter().map(open).collect();
+        }
+        thread::scope(|scope| {
+            let workers: Vec<_> = items
+                .chunks(share)
+                .map(|chunk| {
+                    scope.spawn(move || chunk.iter().map(open).collect::<Result<Vec<_>>>())
+                })
+                .collect();
+            let mut all = Vec::with_capacity(items.len());
+            for worker in workers {
+                all.extend(worker.join().map_err(|_| Error::Crypto("opening items failed"))??);
+            }
+            Ok(all)
+        })
     }
 
     fn seal_item<T: Serialize>(
@@ -332,6 +376,11 @@ impl Vault {
 
         Ok(())
     }
+}
+
+/// The error text of `serde_json` could quote the value, so it is dropped.
+fn read_plain<T: DeserializeOwned>(plain: &[u8]) -> Result<T> {
+    serde_json::from_slice(plain).map_err(|_| Error::Damaged("an item cannot be read"))
 }
 
 #[cfg(test)]
