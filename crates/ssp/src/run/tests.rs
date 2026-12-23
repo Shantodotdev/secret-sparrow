@@ -9,7 +9,7 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
-    os::unix::process::CommandExt,
+    os::unix::process::{CommandExt, ExitStatusExt},
     process::{Child, Command, Output, Stdio},
     sync::{Arc, Mutex},
     thread,
@@ -238,6 +238,46 @@ fn signals_reach_the_child() {
 }
 
 #[test]
+fn an_interrupted_program_ends_the_run_by_the_same_signal() {
+    for (number, masked) in
+        [(Signal::SIGINT, true), (Signal::SIGINT, false), (Signal::SIGQUIT, true)]
+    {
+        let mut setup = Setup::new();
+        setup.masked = masked;
+        setup.env_file = Some(".env");
+        let (mut child, _output) = setup.start("echo ready; exec sleep 20");
+
+        signal(&child, number);
+
+        assert_eq!(child.wait().unwrap().signal(), Some(number as i32), "{number} {masked}");
+        assert_eq!(setup.run_folders(), 0);
+        assert!(fs::symlink_metadata(setup.path(".env")).is_err());
+    }
+}
+
+#[test]
+fn control_c_stops_a_shell_loop_around_the_run() {
+    let script = "for i in 1 2 3; do $SSP; echo after$i; done; echo end";
+    let setup = Setup::new();
+    let mut terminal = Terminal::shell(&setup, &["-c"], script);
+    terminal.expect("ready");
+    terminal.send(b"\x03");
+    terminal.code();
+    assert!(!terminal.text().contains("after1"), "{:?}", terminal.text());
+
+    // With the output in pipes, the terminal signals the whole group itself.
+    let script = "for i in 1 2 3; do $SSP >out; echo after$i; done; echo end";
+    let setup = Setup::new();
+    let mut terminal = Terminal::shell(&setup, &["-c"], script);
+    wait_until("the child", || {
+        fs::read_to_string(setup.path("out")).is_ok_and(|out| out.contains("ready"))
+    });
+    terminal.send(b"\x03");
+    terminal.code();
+    assert!(!terminal.text().contains("after1"), "{:?}", terminal.text());
+}
+
+#[test]
 fn programs_left_behind_do_not_hang_the_run() {
     let setup = Setup::new();
     let start = Instant::now();
@@ -414,12 +454,16 @@ impl Terminal {
     }
 
     fn code(&mut self) -> u32 {
+        self.status().exit_code()
+    }
+
+    fn status(&mut self) -> portable_pty::ExitStatus {
         let start = Instant::now();
         loop {
             if let Some(status) = self.child.try_wait().unwrap() {
                 // All it wrote has been read once the reader reaches the end.
                 wait_until("the end of the output", || self.reader.is_finished());
-                return status.exit_code();
+                return status;
             }
             assert!(start.elapsed() < Duration::from_secs(20), "still running: {:?}", self.text());
             thread::sleep(Duration::from_millis(10));
@@ -479,12 +523,12 @@ fn control_c_reaches_the_child() {
     let mut plain = Terminal::run(&setup, "echo ready; exec sleep 20");
     plain.expect("ready");
     plain.send(b"\x03");
-    assert_eq!(plain.code(), 128 + 2);
+    assert_eq!(plain.status().signal(), Some("Interrupt"));
 
     let mut quit = Terminal::run(&setup, "echo ready; exec sleep 20");
     quit.expect("ready");
     quit.send(b"\x1c");
-    assert_eq!(quit.code(), 128 + 3);
+    assert_eq!(quit.status().signal(), Some("Quit"));
 }
 
 #[test]

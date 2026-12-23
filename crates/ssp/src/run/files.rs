@@ -93,9 +93,15 @@ impl EnvFile {
 
 impl Drop for EnvFile {
     fn drop(&mut self) {
-        // The link is removed only while it is still ours.
+        // The link is removed only while it is still ours. Anything else there is left alone.
         if fs::read_link(&self.link).is_ok_and(|target| target == self.target) {
             let _ = fs::remove_file(&self.link);
+        } else if fs::symlink_metadata(&self.link).is_ok() {
+            eprintln!(
+                "ssp: warning: {} was replaced while the program ran. It may hold real values: \
+                 check it and delete it.",
+                self.link.display()
+            );
         }
         if let Err(error) = fs::remove_dir_all(&self.folder) {
             eprintln!("ssp: warning: could not remove {}: {error}", self.folder.display());

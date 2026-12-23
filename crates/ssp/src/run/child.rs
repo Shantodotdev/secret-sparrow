@@ -94,12 +94,22 @@ pub fn wait_for_end(child: Pid) {
     {}
 }
 
-/// Collects the ended child and returns the exit code to pass on.
-pub fn reap(child: Pid) -> Result<i32, RunError> {
+/// How the child ended.
+pub struct End {
+    /// The exit code to pass on.
+    pub code: i32,
+    /// The signal that killed it, when one did.
+    pub signal: Option<Signal>,
+}
+
+/// Collects the ended child.
+pub fn reap(child: Pid) -> Result<End, RunError> {
     loop {
         match waitpid(child, None) {
-            Ok(WaitStatus::Exited(_, code)) => return Ok(code),
-            Ok(WaitStatus::Signaled(_, signal, _)) => return Ok(128 + signal as i32),
+            Ok(WaitStatus::Exited(_, code)) => return Ok(End { code, signal: None }),
+            Ok(WaitStatus::Signaled(_, signal, _)) => {
+                return Ok(End { code: 128 + signal as i32, signal: Some(signal) });
+            }
             Ok(_) | Err(nix::errno::Errno::EINTR) => {}
             Err(errno) => return Err(RunError::system("wait for the program")(errno)),
         }

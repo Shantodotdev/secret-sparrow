@@ -152,7 +152,14 @@ struct Terminal {
     raw: Option<RawMode>,
 }
 
-/// Starts the child and returns its exit code once it and its output have ended.
+/// How a run ended, once the terminal is as it was.
+pub struct Outcome {
+    pub end: child::End,
+    /// ^C or ^\ was typed into the child's terminal, so only the child got the signal of it.
+    pub typed: bool,
+}
+
+/// Starts the child and returns how it ended once it and its output have.
 pub fn run(
     mode: &Mode,
     signals: Signals,
@@ -160,7 +167,7 @@ pub fn run(
     argv: &[OsString],
     env: Environment,
     values: &[NamedValue],
-) -> Result<i32, RunError> {
+) -> Result<Outcome, RunError> {
     let (events, received) = sync_channel(16);
     let mut streams = Vec::new();
     let mut readers: Vec<Box<dyn Read + Send>> = Vec::new();
@@ -221,10 +228,13 @@ pub fn run(
     for (index, (reader, stream)) in readers.into_iter().zip(&streams).enumerate() {
         read_output(index, reader, events.clone(), Arc::clone(&stream.broken));
     }
-    if let (Some(writer), Some(key)) =
-        (to_type, terminal.as_ref().and_then(|t| t.raw.as_ref()?.suspend_key()))
+    let typed = Arc::new(AtomicBool::new(false));
+    let raw = terminal.as_ref().and_then(|t| t.raw.as_ref());
+    if let (Some(writer), Some(raw)) = (to_type, raw)
+        && let Some(key) = raw.suspend_key()
     {
-        forward_input(writer, key, events.clone());
+        let interrupts = (raw.interrupt_keys(), Arc::clone(&typed));
+        forward_input(writer, key, interrupts, events.clone());
     }
     let ended = Arc::new(AtomicBool::new(false));
     forward_signals(signals, pid, mode, events.clone(), Arc::clone(&ended));
@@ -237,7 +247,7 @@ pub fn run(
     carry(&received, &mut streams, terminal.as_ref(), pid);
     drop(terminal);
 
-    child::reap(pid)
+    Ok(Outcome { end: child::reap(pid)?, typed: typed.load(Ordering::SeqCst) })
 }
 
 /// The main loop: until the child has ended and its output is through.
@@ -370,8 +380,13 @@ fn read_output(
     });
 }
 
-/// Sends what the user types to the child's terminal.
-fn forward_input(mut writer: Box<dyn Write + Send>, suspend_key: u8, events: SyncSender<Event>) {
+/// Sends what the user types to the child's terminal, and notes when an interrupt key was typed.
+fn forward_input(
+    mut writer: Box<dyn Write + Send>,
+    suspend_key: u8,
+    (interrupt_keys, interrupted): ([Option<u8>; 2], Arc<AtomicBool>),
+    events: SyncSender<Event>,
+) {
     thread::spawn(move || {
         let mut buffer = Zeroizing::new(vec![0; 4096]);
         loop {
@@ -386,6 +401,9 @@ fn forward_input(mut writer: Box<dyn Write + Send>, suspend_key: u8, events: Syn
                 Err(_) => break,
             };
             let typed = buffer.get(..count).unwrap_or_default();
+            if typed.iter().any(|byte| interrupt_keys.contains(&Some(*byte))) {
+                interrupted.store(true, Ordering::SeqCst);
+            }
 
             for part in typed.split_inclusive(|byte| *byte == suspend_key) {
                 let mut part = part;

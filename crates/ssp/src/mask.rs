@@ -228,8 +228,12 @@ impl Patterns {
         let mut found: Vec<(Bytes, usize)> = Vec::new();
         for (index, value) in values.iter().enumerate() {
             let text = value.value.expose();
-            if text.chars().count() >= MIN_VALUE_CHARS {
-                found.extend(variants(text).into_iter().map(|pattern| (pattern, index)));
+            // Programs often strip the line end or spaces around a value before they print it.
+            let trimmed = Some(text.trim()).filter(|trimmed| *trimmed != text);
+            for form in [Some(text), trimmed].into_iter().flatten() {
+                if form.chars().count() >= MIN_VALUE_CHARS {
+                    found.extend(variants(form).into_iter().map(|pattern| (pattern, index)));
+                }
             }
         }
         found.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -357,12 +361,78 @@ fn escaped(value: &str, all: &mut Vec<Bytes>) {
         push(slashed.as_bytes().to_vec());
         push(ascii_json(inner).into_bytes());
         push(ascii_json(&slashed).into_bytes());
+        // Go and other writers that are safe inside HTML escape `&`, `<` and `>`.
+        for text in [inner, slashed.as_str()] {
+            for html in [HTML_SAFE_LOWER, HTML_SAFE_UPPER] {
+                let safe = Zeroizing::new(replace(text, &html));
+                push(safe.as_bytes().to_vec());
+                push(ascii_json(&safe).into_bytes());
+            }
+        }
     }
+
+    // `$'…'`, as bash writes a value with control characters. In the C locale everything outside
+    // ASCII is written in octal.
+    push(ansi_c(value, false).into_bytes());
+    push(ansi_c(value, true).into_bytes());
+    // `a\ b\$c`, as `printf %q` writes it otherwise.
+    push(backslashed(value).into_bytes());
 
     // `'…'`, as `set -x` writes it.
     push(replace(value, &[('\'', "'\\''")]).into_bytes());
     // `"…"`, as `declare -p` writes it.
     push(replace(value, &[('\\', "\\\\"), ('"', "\\\""), ('$', "\\$"), ('`', "\\`")]).into_bytes());
+}
+
+const HTML_SAFE_LOWER: [(char, &str); 3] = [('&', "\\u0026"), ('<', "\\u003c"), ('>', "\\u003e")];
+const HTML_SAFE_UPPER: [(char, &str); 3] = [('&', "\\u0026"), ('<', "\\u003C"), ('>', "\\u003E")];
+
+/// The inside of bash's `$'…'`.
+fn ansi_c(value: &str, octal_non_ascii: bool) -> String {
+    let mut out = String::with_capacity(value.len() * 4);
+    for c in value.chars() {
+        let named = match c {
+            '\x07' => Some('a'),
+            '\x08' => Some('b'),
+            '\t' => Some('t'),
+            '\n' => Some('n'),
+            '\x0b' => Some('v'),
+            '\x0c' => Some('f'),
+            '\r' => Some('r'),
+            '\x1b' => Some('E'),
+            '\\' | '\'' => Some(c),
+            _ => None,
+        };
+        if let Some(named) = named {
+            out.extend(['\\', named]);
+        } else if c.is_ascii_control() || (octal_non_ascii && !c.is_ascii()) {
+            for byte in c.encode_utf8(&mut [0; 4]).bytes() {
+                out.push_str(&format!("\\{byte:03o}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+
+    out
+}
+
+/// Every character that means something to the shell with a backslash before it.
+fn backslashed(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() * 2);
+    let mut previous = None;
+    for c in value.chars() {
+        let special = " \t\n'\"\\|&;()<>!{}*[?]^$`,".contains(c)
+            || (c == '#' && previous.is_none())
+            || (c == '~' && matches!(previous, None | Some('=' | ':')));
+        if special {
+            out.push('\\');
+        }
+        out.push(c);
+        previous = Some(c);
+    }
+
+    out
 }
 
 fn replace(text: &str, rules: &[(char, &str)]) -> String {
@@ -528,6 +598,52 @@ mod tests {
             let out = one(&values, &format!("a {form} b"));
             assert!(out.contains("‹API_KEY›"), "{form} gave {out}");
             assert!(!out.contains(&form), "{form}");
+        }
+    }
+
+    #[test]
+    fn a_value_is_found_without_the_space_around_it() {
+        let values = [value("A", "  invented-padded\n"), value("B", "tiny5\n")];
+
+        assert_eq!(one(&values, "[invented-padded]"), "[‹A›]");
+        let encoded = base64_engines::STANDARD.encode("invented-padded");
+        assert_eq!(one(&values, &encoded), "‹A›");
+        assert_eq!(one(&values, "tiny5"), "tiny5");
+    }
+
+    #[test]
+    fn json_that_is_safe_in_html_is_replaced() {
+        let values = [value("A", "invented a&b <c> é/")];
+        for form in [
+            r"invented a\u0026b \u003cc\u003e é/",
+            r"invented a\u0026b \u003Cc\u003E é/",
+            r"invented a\u0026b \u003cc\u003e \u00e9\/",
+        ] {
+            assert_eq!(one(&values, form), "‹A›", "{form}");
+        }
+    }
+
+    #[test]
+    fn what_bash_writes_when_it_quotes_is_replaced() {
+        let secrets = [
+            "invented a b$c`d\"e'f\\g&h=<i>/é,{x}*?[y]!^|;() ~z",
+            "#invented =~ :~ tail",
+            "invented one\ninvented\ttwo\x01\x1b' \\ é \"q\"",
+        ];
+        for secret in secrets {
+            let values = [value("A", secret)];
+            for locale in ["C", "C.UTF-8"] {
+                let output = std::process::Command::new("bash")
+                    .args(["-c", r#"printf '[%q]\n' "$V"; printf '[%s]\n' "${V@Q}"; declare -p V"#])
+                    .env_clear()
+                    .env("LC_ALL", locale)
+                    .env("V", secret)
+                    .output()
+                    .unwrap();
+                let shown = one(&values, &String::from_utf8_lossy(&output.stdout));
+                assert_eq!(shown.matches("‹A›").count(), 3, "{locale}: {shown}");
+                assert!(!shown.contains("invented"), "{locale}: {shown}");
+            }
         }
     }
 

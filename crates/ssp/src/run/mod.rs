@@ -24,6 +24,10 @@ mod tests;
 
 pub use harden::harden;
 
+use nix::{
+    sys::signal::{Signal, killpg},
+    unistd::getpgrp,
+};
 use ssp_proto::types::NamedValue;
 use std::{
     ffi::{OsStr, OsString},
@@ -90,7 +94,8 @@ impl RunError {
 }
 
 /// Runs the command of the plan and returns the exit code for `ssp` to exit with: the program's
-/// own, or 128 plus the signal that ended it.
+/// own, or 128 plus the signal that ended it. When SIGINT or SIGQUIT ended the program, it does
+/// not return: `ssp` ends by the same signal.
 ///
 /// Blocks until the program ends. Call it at most once, as the last thing the process does,
 /// because a thread may still be reading the terminal when it returns. Without masking and
@@ -124,10 +129,31 @@ pub fn run(plan: RunPlan) -> Result<i32, RunError> {
         return Ok(128 + signal);
     }
 
-    let code = pump::run(&mode, signals, &program, &plan.argv, env, &plan.values);
+    let outcome = pump::run(&mode, signals, &program, &plan.argv, env, &plan.values);
     drop(env_file);
 
-    code
+    let outcome = outcome?;
+    if let Some(signal @ (Signal::SIGINT | Signal::SIGQUIT)) = outcome.end.signal {
+        die_of(signal, outcome.typed);
+    }
+
+    Ok(outcome.end.code)
+}
+
+/// Ends this process by the signal that ended the child, so that a shell around it stops too. Call
+/// it only after everything is cleaned up. Returns when the signal is one our caller ignores.
+///
+/// A key typed into the child's terminal reached the child only. `typed` sends the signal to our
+/// whole process group, as the user's terminal would have done.
+fn die_of(signal: Signal, typed: bool) {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    if terminal::in_mask(&status, "SigIgn:", signal as i32) {
+        return;
+    }
+    if typed && terminal::gets_terminal_signals() {
+        let _ = killpg(getpgrp(), signal);
+    }
+    let _ = signal_hook::low_level::emulate_default_handler(signal as i32);
 }
 
 /// Finds a program the way `execvp` does, and returns its absolute path. Symlinks are kept as

@@ -68,6 +68,12 @@ impl RawMode {
         }
     }
 
+    /// The bytes that ask to interrupt and to quit.
+    pub fn interrupt_keys(&self) -> [Option<u8>; 2] {
+        [SpecialCharacterIndices::VINTR, SpecialCharacterIndices::VQUIT]
+            .map(|key| self.saved.control_chars.get(key as usize).copied())
+    }
+
     /// The byte that asks to suspend.
     pub fn suspend_key(&self) -> Option<u8> {
         self.saved.control_chars.get(SpecialCharacterIndices::VSUSP as usize).copied()
