@@ -1,6 +1,6 @@
 # Secret Sparrow: developer commands. CI runs the same targets.
 
-.PHONY: help install dev-web dev-desktop build check check-rust check-deny check-web test test-rust test-bindings test-web bindings format fuzz clean
+.PHONY: help install install-linux dev-web dev-desktop build build-web bundle icons check check-rust check-deny check-web test test-rust test-bindings test-web bindings format fuzz clean
 
 help:
 	@echo "Setup"
@@ -16,7 +16,9 @@ help:
 	@echo "  make test          Every test suite"
 	@echo "  make fuzz          Fuzz the vault parser for a minute (needs nightly and cargo-fuzz)"
 	@echo ""
-	@echo "  make build         Release build of the agent, CLI and front end"
+	@echo "  make build         Release build of the agent, CLI and app"
+	@echo "  make install-linux Install that build for this user, in ~/.local"
+	@echo "  make bundle        Build the .deb and AppImage"
 	@echo "  make format        Format the whole repository"
 
 install:
@@ -25,8 +27,22 @@ install:
 dev-web:
 	bun --filter @secret-sparrow/web dev:mock
 
+dev-desktop:
+	cargo build --locked -p sspd -p ssp
+	bun --filter @secret-sparrow/desktop dev
+
+# The app loads the bundled page only with this feature, which `tauri build` also sets.
 build: build-web
-	cargo build --locked --release -p sspd -p ssp
+	cargo build --locked --release -p sspd -p ssp -p secret-sparrow-desktop --features secret-sparrow-desktop/custom-protocol
+
+bundle:
+	bun --filter @secret-sparrow/desktop bundle
+
+icons:
+	bun --filter @secret-sparrow/desktop icons
+
+install-linux:
+	sh packaging/linux/install.sh
 
 build-web:
 	bun --filter @secret-sparrow/web build
@@ -58,6 +74,7 @@ test-bindings:
 
 test-web:
 	bun --filter @secret-sparrow/web test
+	bun --filter @secret-sparrow/desktop test
 
 bindings:
 	UPDATE_BINDINGS=1 cargo test --locked -p ssp-proto --features ts --test bindings
