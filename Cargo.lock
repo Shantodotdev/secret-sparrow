@@ -1860,19 +1860,6 @@ dependencies = [
 
 [[package]]
 name = "nix"
-version = "0.31.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
-dependencies = [
- "bitflags 2.13.2",
- "cfg-if",
- "cfg_aliases 0.2.2",
- "libc",
- "memoffset",
-]
-
-[[package]]
-name = "nix"
 version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
@@ -1881,6 +1868,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases 0.2.2",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -2882,7 +2870,7 @@ dependencies = [
  "aho-corasick",
  "base64 0.23.1",
  "clap",
- "nix 0.31.4",
+ "nix 0.32.0",
  "percent-encoding",
  "portable-pty",
  "secmem-proc",
@@ -2911,7 +2899,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hmac 0.13.0",
  "keepass",
- "nix 0.31.4",
+ "nix 0.32.0",
  "qrcode",
  "secrets",
  "serde",
@@ -2948,7 +2936,7 @@ dependencies = [
  "ctap-hid-fido2",
  "dbus-secret-service-keyring-store",
  "keyring-core",
- "nix 0.31.4",
+ "nix 0.32.0",
  "secmem-proc",
  "serde",
  "serde_json",
