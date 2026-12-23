@@ -59,7 +59,7 @@ pub fn recovery_kit_pdf(secret_key: &SecretKey, created_at: i64) -> Result<Zeroi
 
     for (number, object) in (1..).zip(objects) {
         offsets.push(pdf.len());
-        write!(pdf, "{number} 0 obj\n").map_err(written)?;
+        writeln!(pdf, "{number} 0 obj").map_err(written)?;
         pdf.extend_from_slice(object);
         pdf.extend_from_slice(b"\nendobj\n");
     }
@@ -67,11 +67,11 @@ pub fn recovery_kit_pdf(secret_key: &SecretKey, created_at: i64) -> Result<Zeroi
     // Each entry of the table is exactly 20 bytes long.
     let table = pdf.len();
     let size = offsets.len() + 1;
-    write!(pdf, "xref\n0 {size}\n0000000000 65535 f \n").map_err(written)?;
+    writeln!(pdf, "xref\n0 {size}\n0000000000 65535 f ").map_err(written)?;
     for offset in offsets {
-        write!(pdf, "{offset:010} 00000 n \n").map_err(written)?;
+        writeln!(pdf, "{offset:010} 00000 n ").map_err(written)?;
     }
-    write!(pdf, "trailer\n<< /Size {size} /Root 1 0 R /Info 8 0 R >>\nstartxref\n{table}\n%%EOF\n")
+    writeln!(pdf, "trailer\n<< /Size {size} /Root 1 0 R /Info 8 0 R >>\nstartxref\n{table}\n%%EOF")
         .map_err(written)?;
 
     Ok(pdf)
