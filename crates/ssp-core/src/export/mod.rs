@@ -84,11 +84,12 @@ fn write_new(outputs: &[(PathBuf, &[u8])]) -> Result<Vec<PathBuf>> {
     Ok(written)
 }
 
-fn file_stem(exported_at: i64) -> Result<String> {
+/// The name of a file written at a time in milliseconds since 1970, without its extension.
+pub fn file_stem(exported_at: i64) -> Result<String> {
     let seconds = exported_at.div_euclid(1000);
     let (year, month, day) = civil_date(seconds);
     if !(1970..=9999).contains(&year) {
-        return Err(Error::invalid("the export time is out of range"));
+        return Err(Error::invalid("the time is out of range"));
     }
     let of_day = seconds.rem_euclid(86_400);
     let (hour, minute, second) = (of_day / 3600, of_day / 60 % 60, of_day % 60);
