@@ -16,6 +16,10 @@ function FirstStage() {
   if (!stage) return <SkeletonPanel />;
 
   return (
-    <Navigate to="/projects/$projectId/stages/$stage" params={{ projectId, stage: stage.name }} replace />
+    <Navigate
+      to="/projects/$projectId/stages/$stage"
+      params={{ projectId, stage: stage.name }}
+      replace
+    />
   );
 }
