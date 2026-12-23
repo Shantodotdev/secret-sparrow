@@ -11,7 +11,22 @@ import { OLD_AFTER_MS } from "./keys";
 
 /* The same columns for every row, so they line up and a revealed value moves nothing. */
 const COLUMNS =
-  "grid h-row items-center gap-3 rounded-md px-3 grid-cols-[minmax(0,1fr)_11rem_1rem_1.875rem] @min-[600px]:grid-cols-[minmax(0,1fr)_11rem_5rem_6rem_1rem_1.875rem] @min-[780px]:grid-cols-[minmax(0,1fr)_13rem_4rem_5rem_6rem_1rem_1.875rem] @min-[1300px]:grid-cols-[minmax(0,1fr)_22rem_6rem_6rem_8rem_1rem_1.875rem]";
+  "grid h-row items-center gap-3 rounded-md px-3 grid-cols-[minmax(0,1fr)_11rem_1rem_1.875rem] @min-[600px]:grid-cols-[minmax(0,1fr)_11rem_6rem_6rem_1rem_1.875rem] @min-[780px]:grid-cols-[minmax(0,1fr)_13rem_4rem_6rem_6rem_1rem_1.875rem] @min-[1300px]:grid-cols-[minmax(0,30rem)_minmax(0,1fr)_4rem_6rem_7rem_1rem_1.875rem]";
+
+/** Names the columns, above the part that scrolls. */
+export function KeyColumns() {
+  return (
+    <div aria-hidden className="shrink-0 border-b border-line px-1.5">
+      <div className={`h-9! ${COLUMNS}`}>
+        <span className="section-label">Key</span>
+        <span className="section-label">Value</span>
+        <span className="hidden text-right section-label @min-[780px]:block">Length</span>
+        <span className="hidden section-label @min-[600px]:block">Fingerprint</span>
+        <span className="hidden section-label @min-[600px]:block">Rotated</span>
+      </div>
+    </div>
+  );
+}
 
 type KeyRowProps = {
   entry: MaskedKey;
@@ -61,7 +76,7 @@ export function KeyRow({ entry, onOpen, onCopy, onDelete }: KeyRowProps) {
         </span>
         <span className="pointer-events-none relative hidden text-right text-sm text-muted tabular-nums @min-[780px]:block">
           {entry.length}
-          <span className="@max-[1300px]:sr-only"> chars</span>
+          <span className="sr-only"> characters</span>
         </span>
         <span className="pointer-events-none relative hidden *:pointer-events-auto @min-[600px]:flex">
           <Fingerprint value={entry.fingerprint} />

@@ -15,7 +15,7 @@ import { SearchInput } from "../search-input";
 import { FilterSelect } from "../select";
 import { Bone, SkeletonRows } from "../skeleton";
 import { KeyDrawer } from "./key-drawer";
-import { KeyRow, MissingRow } from "./key-row";
+import { KeyColumns, KeyRow, MissingRow } from "./key-row";
 import { stageRows, type KeyFilter, type KeySort, type StageRow } from "./keys";
 import { useProjectActions } from "./project-actions";
 
@@ -212,34 +212,33 @@ function KeyList({ rows, onOpen, onCopy, onDelete, onAdd }: KeyListProps) {
   };
 
   return (
-    <div
-      ref={scroller}
-      onKeyDown={move}
-      className="@container min-h-0 flex-1 overflow-y-auto panel px-1.5"
-    >
-      <div className="relative" style={{ height: virtual.getTotalSize() }}>
-        {virtual.getVirtualItems().map((item) => {
-          const row = rows[item.index]!;
-          return (
-            <div
-              key={row.kind === "key" ? row.key.id : `missing ${row.name}`}
-              data-index={item.index}
-              className="absolute inset-x-0 top-0"
-              style={{ transform: `translateY(${item.start}px)` }}
-            >
-              {row.kind === "key" ? (
-                <KeyRow
-                  entry={row.key}
-                  onOpen={() => onOpen(row.key.id)}
-                  onCopy={() => onCopy(row.key)}
-                  onDelete={() => onDelete(row.key)}
-                />
-              ) : (
-                <MissingRow name={row.name} stages={row.stages} onAdd={() => onAdd(row.name)} />
-              )}
-            </div>
-          );
-        })}
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden panel">
+      <KeyColumns />
+      <div ref={scroller} onKeyDown={move} className="min-h-0 flex-1 overflow-y-auto px-1.5">
+        <div className="relative" style={{ height: virtual.getTotalSize() }}>
+          {virtual.getVirtualItems().map((item) => {
+            const row = rows[item.index]!;
+            return (
+              <div
+                key={row.kind === "key" ? row.key.id : `missing ${row.name}`}
+                data-index={item.index}
+                className="absolute inset-x-0 top-0"
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                {row.kind === "key" ? (
+                  <KeyRow
+                    entry={row.key}
+                    onOpen={() => onOpen(row.key.id)}
+                    onCopy={() => onCopy(row.key)}
+                    onDelete={() => onDelete(row.key)}
+                  />
+                ) : (
+                  <MissingRow name={row.name} stages={row.stages} onAdd={() => onAdd(row.name)} />
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
