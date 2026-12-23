@@ -1,9 +1,10 @@
-import { Outlet, useNavigate } from "@tanstack/react-router";
+import { Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { SYSTEM_PAGES, VAULT_PAGES, type Destination } from "../../lib/nav";
 import { modalStack } from "../../lib/modal-stack";
 import { useShortcut } from "../../lib/shortcut-registry";
 import { closeDialog, openDialog, shellDialog } from "../../lib/ui-state";
 import { useCommand } from "../../lib/use-command";
+import { usePresenceSignal } from "../../lib/use-presence-signal";
 import { ApprovalHost } from "../approvals/approval-host";
 import { CommandPalette } from "../command-palette/command-palette";
 import { NewProjectDialog } from "../projects/new-project-dialog";
@@ -26,6 +27,8 @@ function GoShortcut({ page }: { page: Destination }) {
 export function Shell() {
   const dialog = shellDialog.use();
   const lock = useCommand("lock");
+  const section = useMatches({ select: (matches) => matches.at(-1)?.staticData.section });
+  usePresenceSignal(section === "items" || section === "favorites" || section === "report");
 
   useShortcut({
     keys: "mod+k",

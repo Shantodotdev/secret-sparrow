@@ -144,6 +144,11 @@ pub enum Proof {
 }
 
 message! {
+    /// See [`crate::Request::Touch`].
+    struct Touch {
+        /// Whether the user is looking at personal items.
+        personal: bool,
+    }
     /// See [`crate::Request::ChangePassword`].
     struct ChangePassword { current: SecretText, new: SecretText, }
     /// See [`crate::Request::SetPin`]. Needs the master password, because a PIN opens the vault.

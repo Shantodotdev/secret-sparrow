@@ -2,7 +2,7 @@
 
 use crate::{clock, quick::QuickUnlock};
 use ssp_core::{
-    Error, Result, SecretText,
+    Error, Id, Result, SecretText,
     crypto::KdfParams,
     model::{EnvRecord, Settings},
     recovery::SecretKey,
@@ -36,15 +36,28 @@ impl OpenVault {
         secret_key: &SecretKey,
         kdf: KdfParams,
     ) -> Result<(Self, QuickUnlock)> {
+        Self::create_keeping(store, password, secret_key, kdf, |_| Ok::<_, Error>(()))
+    }
+
+    /// Like [`OpenVault::create`], and hands the new vault's id to `keep` before anything is
+    /// written. The caller stores the secret key there, so no vault is ever left without it.
+    pub fn create_keeping<E: From<Error>>(
+        store: &Store,
+        password: &SecretText,
+        secret_key: &SecretKey,
+        kdf: KdfParams,
+        keep: impl FnOnce(&Id) -> std::result::Result<(), E>,
+    ) -> std::result::Result<(Self, QuickUnlock), E> {
         if store.vault_path().symlink_metadata().is_ok() {
-            return Err(Error::invalid("a vault already exists"));
+            return Err(Error::invalid("a vault already exists").into());
         }
 
         let (vault, key) = Vault::create(password, secret_key, kdf, clock::wall_ms())?;
+        keep(&vault.id())?;
         let mut record = DeviceRecord::new(vault.id());
         record.last_drill_at = Some(clock::wall_ms());
 
-        Self::start(store, vault, &key, record)
+        Ok(Self::start(store, vault, &key, record)?)
     }
 
     /// Full unlock with the master password.
@@ -59,8 +72,22 @@ impl OpenVault {
         accept_rollback: bool,
     ) -> std::result::Result<(Self, QuickUnlock), UnlockError> {
         let locked = store.load()?.ok_or(Error::NotFound)?;
-        let (vault, key) = locked.unlock(password, secret_key)?;
-        let env = vault.env_keys(&key)?;
+        let (_, key) = locked.unlock(password, secret_key)?;
+
+        Self::finish_unlock(store, &key, accept_rollback)
+    }
+
+    /// The second half of a full unlock, for a vault key that the master password just gave.
+    ///
+    /// The agent derives the key without holding its state lock, so this reads the file again:
+    /// a change written in the meantime is kept. Fails like [`OpenVault::unlock`].
+    pub fn finish_unlock(
+        store: &Store,
+        key: &VaultKey,
+        accept_rollback: bool,
+    ) -> std::result::Result<(Self, QuickUnlock), UnlockError> {
+        let vault = store.load()?.ok_or(Error::NotFound)?.open(key)?;
+        let env = vault.env_keys(key)?;
 
         let (record, trusted) = match check_record(store, &vault, &env) {
             Ok(record) => (record, true),
@@ -68,8 +95,8 @@ impl OpenVault {
             Err((error, _)) => return Err(UnlockError::NotTheLatest(error)),
         };
         if trusted {
-            let personal = vault.personal_keys(&key)?;
-            let quick = QuickUnlock::start(&key, vault.id(), &env, &record)?;
+            let personal = vault.personal_keys(key)?;
+            let quick = QuickUnlock::start(key, vault.id(), &env, &record)?;
             let mut open = Self::assemble(store, vault, env, personal, record);
             open.remember_version()?;
             return Ok((open, quick));
@@ -77,7 +104,7 @@ impl OpenVault {
 
         // Writing the vault again puts it above every version seen before, so the older file
         // that was accepted is now the latest one.
-        Ok(Self::start(store, vault, &key, record)?)
+        Ok(Self::start(store, vault, key, record)?)
     }
 
     /// Opens the vault again with a key from a quick unlock.
@@ -130,8 +157,13 @@ impl OpenVault {
         if let Ok(Some(previous)) = store.load_device()
             && previous.vault_id == vault.id()
         {
-            record.counter = previous.counter;
-            record.last_backup_at = previous.last_backup_at;
+            // An authentic record of this device keeps its PIN and security key. From any other
+            // one only the counter is used, which can do no more than raise the next version.
+            if previous.verify(&env).is_ok() {
+                record = previous;
+            } else {
+                record.counter = previous.counter;
+            }
         }
         record.last_drill_at = Some(clock::wall_ms());
 

@@ -119,11 +119,14 @@ calls! {
         UnlockPin(UnlockPin) -> Session;
         /// Quick unlock with a security key.
         UnlockSecurityKey(UnlockSecurityKey) -> Session;
-        /// Puts a backup in place of a missing or damaged vault, or of this one with a token.
+        /// Puts a backup in place of the vault. While the vault is open this needs a token.
         RestoreBackup(RestoreBackup) -> Session;
     }
 
     Session {
+        /// Reports that the user is there. Lists and details do not count as use, because the app
+        /// also reads them on its own.
+        Touch(Touch) -> Done;
         /// Changes the master password.
         ChangePassword(ChangePassword) -> Done;
         /// Sets or replaces the PIN.

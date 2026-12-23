@@ -946,6 +946,15 @@ crack_time: string,
 advice: string | null, };
 
 /**
+ * See [`crate::Request::Touch`].
+ */
+export type Touch = { 
+/**
+ * Whether the user is looking at personal items.
+ */
+personal: boolean, };
+
+/**
  * See [`crate::Request::Unlock`].
  */
 export type Unlock = { password: SecretText, 
@@ -1047,6 +1056,7 @@ export type Calls = {
   unlock_pin: { args: UnlockPin; reply: Session };
   unlock_security_key: { args: UnlockSecurityKey; reply: Session };
   restore_backup: { args: RestoreBackup; reply: Session };
+  touch: { args: Touch; reply: Done };
   change_password: { args: ChangePassword; reply: Done };
   set_pin: { args: SetPin; reply: Done };
   remove_pin: { args: RemovePin; reply: Done };

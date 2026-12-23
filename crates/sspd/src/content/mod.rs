@@ -18,7 +18,7 @@ pub use keys::{list_keys, stage_values};
 pub use projects::find_project;
 pub use report::{generate, strength};
 
-use crate::open::OpenVault;
+use crate::{activity::NewActivity, open::OpenVault};
 use ssp_core::{
     Id,
     format::Namespace,
@@ -27,27 +27,6 @@ use ssp_core::{
 };
 use ssp_proto::{ErrorCode, ProtoError, Request, Response, types::*};
 use std::collections::BTreeSet;
-
-/// Something to add to the activity log. It holds names only, never a value.
-#[derive(Debug)]
-pub struct NewActivity {
-    /// What happened.
-    pub event: ActivityEvent,
-    /// Id of the project it concerns.
-    pub project: Option<String>,
-    /// Name of the stage it concerns.
-    pub stage: Option<String>,
-    /// Names of the keys involved.
-    pub keys: BTreeSet<String>,
-    /// The name of what changed.
-    pub detail: Option<String>,
-}
-
-impl NewActivity {
-    fn new(event: ActivityEvent) -> Self {
-        Self { event, project: None, stage: None, keys: BTreeSet::new(), detail: None }
-    }
-}
 
 /// The answer to a request, and what to log about it.
 #[derive(Debug)]

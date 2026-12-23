@@ -272,6 +272,10 @@ const handlers: Handlers = {
   },
   status: () => ({ ...status, waiting: vault.approvals.length }),
 
+  touch: () => {
+    if (status.personal_open) status.personal_locks_at = Date.now() + 10 * 60_000;
+    return {};
+  },
   change_password: ({ current, new: password }) => {
     checkPassword(current);
     masterPassword = password;
