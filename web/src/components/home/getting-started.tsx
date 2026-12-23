@@ -21,7 +21,7 @@ export function GettingStarted() {
         <li className={STEP}>
           <Icon name="key-round" className="text-blue" />
           <span className="min-w-0 flex-1 basis-40">Save a password</span>
-          <Link to="/items" className={buttonClass("secondary", "sm")}>
+          <Link to="/items" search={{ new: "login" }} className={buttonClass("secondary", "sm")}>
             Add a login
           </Link>
         </li>
