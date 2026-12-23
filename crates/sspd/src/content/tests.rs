@@ -1,9 +1,9 @@
-use super::*;
+use super::{transfer::merge, *};
 use ssp_core::{
     SecretText,
     crypto::KdfParams,
     format::Namespace,
-    model::{CommandScope, FieldKind, ItemKind, PersonalItem, Rule, Stage},
+    model::{CommandScope, FieldKind, ItemKind, PersonalItem, Rule, Stage, personal::PastValue},
     recovery::SecretKey,
     store::Store,
 };
@@ -104,6 +104,14 @@ impl Fixture {
 #[track_caller]
 fn panic_on<T>(response: Response) -> T {
     unreachable!("unexpected response {response:?}")
+}
+
+fn export_to(folder: String) -> Export {
+    Export {
+        folder,
+        passphrase: "invented passphrase".into(),
+        proof: ssp_proto::types::Proof::Pin("0000".into()),
+    }
 }
 
 fn save_key(project: &str, stage: &str, name: &str, value: Option<&str>) -> SaveKey {
@@ -453,18 +461,14 @@ fn a_locked_personal_half_answers_every_personal_request_the_same_way() {
         GetReport {}.into(),
         PreviewItemImport { path: file.clone() }.into(),
         ImportItems { path: file.clone(), shred: true }.into(),
-        Export {
-            folder: file,
-            passphrase: "invented".into(),
-            proof: ssp_proto::types::Proof::Pin("0000".into()),
-        }
-        .into(),
     ];
     for request in requests {
         let name = request.name();
         let error = handle(request, &mut vault.open, &[]).unwrap_err();
         assert_eq!(error.code, ErrorCode::PersonalLocked, "{name}");
     }
+    let export = collect_export(&vault.open, export_to(file)).err().map(|error| error.code);
+    assert_eq!(export, Some(ErrorCode::PersonalLocked));
 
     let counts = counts(&vault.open).unwrap();
     assert_eq!((counts.projects, counts.items, counts.weak, counts.reused), (1, 1, None, None));
@@ -534,12 +538,6 @@ fn answers_that_reveal_nothing_hold_no_secret() {
         GetReport {}.into(),
         PreviewItemImport { path: csv.clone() }.into(),
         ImportItems { path: csv, shred: false }.into(),
-        Export {
-            folder: out,
-            passphrase: "invented passphrase".into(),
-            proof: ssp_proto::types::Proof::Pin("0000".into()),
-        }
-        .into(),
         DeleteKey { id: key }.into(),
         DeleteItem { id }.into(),
     ];
@@ -551,6 +549,8 @@ fn answers_that_reveal_nothing_hold_no_secret() {
         assert!(!format!("{handled:?}").contains(MARK), "{name}");
     }
 
+    let exported = write_export(&collect_export(&vault.open, export_to(out)).unwrap()).unwrap();
+    assert!(!serde_json::to_string(&exported).unwrap().contains(MARK));
     let listed = list_keys(&vault.open, ListKeys { project: None, stage: None }).unwrap();
     assert!(!serde_json::to_string(&listed).unwrap().contains(MARK));
 }
@@ -679,6 +679,27 @@ fn an_item_import_skips_duplicates_and_shreds_after_writing() {
     assert_eq!((result.added, result.duplicates, result.shredded), (2, 2, true));
     assert!(!std::path::Path::new(&path).exists());
     assert_eq!(vault.items().len(), 3);
+}
+
+#[test]
+fn a_duplicate_hands_over_its_tags_star_and_old_passwords() {
+    let mut vault = fixture();
+    let id = vault.save(None, ItemKind::Login, "Known", login("invented-password"));
+    let mut twin = vault.stored(id);
+    assert!(!merge(&mut twin.clone(), &twin));
+
+    twin.tags.insert("work".into());
+    twin.favorite = true;
+    twin.history.push(PastValue {
+        field: "password".into(),
+        value: "invented-older".into(),
+        replaced_at: 5,
+    });
+    let mut item = vault.stored(id);
+    assert!(merge(&mut item, &twin));
+    assert!(item.favorite && item.tags.contains("work"));
+    assert_eq!(item.history.len(), 1);
+    assert!(!merge(&mut item, &twin));
 }
 
 /// `cargo test --release -p sspd -- --ignored --nocapture speed`

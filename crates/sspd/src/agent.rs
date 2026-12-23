@@ -21,7 +21,11 @@ use ssp_core::{
     store::Store,
 };
 use ssp_proto::{ErrorCode, PROTOCOL_VERSION, ProtoError, Request, Response, Right, types::*};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::{
+    fs,
+    os::unix::fs::MetadataExt,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 use tokio::sync::watch;
 
 const MINUTE_MS: i64 = 60_000;
@@ -29,6 +33,9 @@ const MINUTE_MS: i64 = 60_000;
 const DRILL_EVERY_MS: i64 = 182 * 24 * 3_600_000;
 /// Runs shown with a project.
 const RUNS_PER_PROJECT: usize = 20;
+
+/// Inode, length and time of the last change of a file.
+type FileStamp = (u64, u64, i64, i64);
 
 /// The agent behind every connection.
 ///
@@ -41,6 +48,7 @@ pub(crate) struct Agent {
     pub gate: Mutex<()>,
     pub keys: Mutex<Box<dyn KeyStore>>,
     pub revision: watch::Sender<u64>,
+    file: Mutex<Option<(FileStamp, VaultState)>>,
     pub kdf: Option<KdfParams>,
     pub security_key: Arc<dyn Authenticator>,
     pub identify: Identify,
@@ -144,6 +152,7 @@ impl Agent {
             gate: Mutex::new(()),
             keys: Mutex::new(config.keys),
             revision: watch::Sender::new(1),
+            file: Mutex::default(),
             kdf: config.kdf,
             security_key: config.security_key,
             identify: config.identify,
@@ -218,6 +227,7 @@ impl Agent {
                 Ok(Response::Lock(Done {}))
             }
             R::ListKeys(args) => {
+                self.check_vault_usable()?;
                 let state = self.state();
                 content::list_keys(state.open()?, args).map(Response::ListKeys)
             }
@@ -275,8 +285,7 @@ impl Agent {
                 return Ok(Response::RestoreCopy(Done {}));
             }
             R::Export(args) => {
-                self.check_proof(connection, token, &args.proof)?;
-                R::Export(args)
+                return self.export(connection, token, args).map(Response::Export);
             }
             other => other,
         };
@@ -335,6 +344,33 @@ impl Agent {
         self.bump();
 
         Ok(response)
+    }
+
+    /// Exports everything. The encryption takes seconds, so the state stays free during it.
+    fn export(
+        &self,
+        connection: &Connection,
+        token: Option<&SecretText>,
+        args: Export,
+    ) -> Result<ExportResult, ProtoError> {
+        self.check_proof(connection, token, &args.proof)?;
+        let content = {
+            let mut state = self.session_state(connection, token)?;
+            let now = self.clock.now();
+            state.use_env(now);
+            state.personal_used_at = now;
+            content::collect_export(state.open()?, args)?
+        };
+
+        let result = content::write_export(&content)?;
+        self.record(
+            &mut self.state(),
+            NewActivity::new(ActivityEvent::Exported),
+            RunDetail::default(),
+        );
+        self.bump();
+
+        Ok(result)
     }
 
     fn handle_content(&self, state: &mut State, request: Request) -> Result<Response, ProtoError> {
@@ -529,13 +565,26 @@ impl Agent {
         }
     }
 
-    /// What the vault file is, apart from being open.
+    /// What the vault file is, apart from being open. The file is only read again after it
+    /// changed, because every status asks for this.
     pub fn file_state(&self) -> VaultState {
-        match self.store.load() {
+        let stamp = fs::symlink_metadata(self.store.vault_path())
+            .ok()
+            .map(|info| (info.ino(), info.len(), info.mtime(), info.mtime_nsec()));
+        let Some(stamp) = stamp else { return VaultState::Missing };
+        let mut known = self.file.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, state)) = known.filter(|(seen, _)| *seen == stamp) {
+            return state;
+        }
+
+        let state = match self.store.load() {
             Ok(None) => VaultState::Missing,
             Ok(Some(_)) => VaultState::Locked,
             Err(_) => VaultState::Damaged,
-        }
+        };
+        *known = Some((stamp, state));
+
+        state
     }
 
     fn overview(&self, state: &State) -> Result<Overview, ProtoError> {

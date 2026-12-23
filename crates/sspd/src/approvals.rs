@@ -55,6 +55,7 @@ struct RunAsk {
     command: Vec<String>,
     /// Empty means every key of the stage.
     keys: BTreeSet<String>,
+    allow_missing: bool,
     unmasked: bool,
     folder: String,
     root: String,
@@ -345,6 +346,7 @@ impl Agent {
             stage: args.stage,
             command: args.command,
             keys: args.keys,
+            allow_missing: args.allow_missing,
             unmasked: args.unmasked,
             folder,
             root,
@@ -353,7 +355,7 @@ impl Agent {
     }
 
     /// Fails when there is no vault that an unlock could open.
-    fn check_vault_usable(&self) -> Result<(), ProtoError> {
+    pub(crate) fn check_vault_usable(&self) -> Result<(), ProtoError> {
         if self.state().open.is_some() {
             return Ok(());
         }
@@ -409,14 +411,19 @@ impl Agent {
         }
 
         let known = key_names(&catalog, &project.id, &ask.stage);
-        let keys = if ask.keys.is_empty() { known.clone() } else { ask.keys.clone() };
+        let keys = match (ask.keys.is_empty(), ask.allow_missing) {
+            (true, _) => known.clone(),
+            (false, true) => ask.keys.intersection(&known).cloned().collect(),
+            (false, false) => ask.keys.clone(),
+        };
         let missing: Vec<&str> = keys.difference(&known).map(String::as_str).collect();
         if !missing.is_empty() {
             let message = format!("the vault has no value for {}", missing.join(", "));
             return Err(error(ErrorCode::NotFound, message));
         }
         if keys.is_empty() {
-            let message = format!("{} has no keys in {}", project.id, ask.stage);
+            let what = if ask.keys.is_empty() { "no keys" } else { "none of these keys" };
+            let message = format!("{} has {what} in {}", project.id, ask.stage);
             return Err(error(ErrorCode::NotFound, message));
         }
 

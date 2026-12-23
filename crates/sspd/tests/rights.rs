@@ -45,7 +45,7 @@ fn sample(name: &str, agent: &Agent) -> Request {
         "watch" => json!({"revision": 0}),
         "list_keys" => json!({"project": null, "stage": null}),
         "run_env" => json!({"project": project, "stage": "dev", "command": COMMAND,
-            "keys": [], "unmasked": false}),
+            "keys": [], "allow_missing": false, "unmasked": false}),
         "run_wait" | "import_wait" => json!({"ticket": ID}),
         "offer_import" => json!({"project": project, "name": "Demo", "stage": "dev",
             "values": [{"name": "NEW_KEY", "value": "invented-offered-value"}]}),
@@ -89,7 +89,7 @@ fn sample(name: &str, agent: &Agent) -> Request {
         "activity" => json!({"before": null, "limit": 10}),
         "update_settings" => json!({"settings": {}}),
         "back_up_now" => json!({"folder": null}),
-        "restore_copy" => json!({"number": 1, "password": PASSWORD}),
+        "restore_copy" => json!({"number": 1, "written_at": 0, "password": PASSWORD}),
         other => panic!("add a sample for the new request {other}"),
     };
 

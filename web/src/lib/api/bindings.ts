@@ -648,6 +648,10 @@ password: SecretText, };
  */
 export type RestoreCopy = { number: number, 
 /**
+ * When the copy that is meant was written, because a new version shifts the numbers.
+ */
+written_at: number, 
+/**
  * The master password the copy was made with.
  */
 password: SecretText, };
@@ -723,6 +727,10 @@ command: Array<string>,
  * The keys it wants. Empty means every key of the stage.
  */
 keys: Array<string>, 
+/**
+ * Leaves out wanted keys that the vault does not have, instead of refusing the run.
+ */
+allow_missing: boolean, 
 /**
  * Asks to run without masking the output.
  */

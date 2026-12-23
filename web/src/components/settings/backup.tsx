@@ -65,7 +65,7 @@ function RestoreCopyForm({ copy, onClose }: { copy: CopyInfo; onClose: () => voi
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (password) void restore.run({ number: copy.number, password });
+    if (password) void restore.run({ ...copy, password });
   };
 
   return (

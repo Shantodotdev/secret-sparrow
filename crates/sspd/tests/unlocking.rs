@@ -58,8 +58,15 @@ async fn a_day_with_a_new_vault() {
     assert!(app.call(GetOverview {}).await.unwrap().last_backup_at.is_some());
 
     let copies = app.call(ListCopies {}).await.unwrap();
-    let newest = copies.first().unwrap().number;
-    let restore = RestoreCopy { number: newest, password: PASSWORD.into() };
+    let newest = copies.first().unwrap().clone();
+    let restore = RestoreCopy {
+        number: newest.number,
+        written_at: newest.written_at,
+        password: PASSWORD.into(),
+    };
+    // Numbers shift with every write, so a copy is only taken when it is the one that was meant.
+    let shifted = RestoreCopy { written_at: newest.written_at - 1, ..restore.clone() };
+    assert_eq!(app.call(shifted).await.unwrap_err().code, ErrorCode::Conflict);
     app.call(restore).await.unwrap();
     app.call(DrillDone {}).await.unwrap();
 

@@ -71,6 +71,9 @@ impl Agent {
             .ok_or_else(|| error(ErrorCode::NotFound, "there is no such copy"))?;
         let data = files::read_limited(&self.store.copy_path(number), MAX_FILE_LEN)?;
         let copy = LockedVault::parse(&data)?;
+        if copy.written_at() != args.written_at {
+            return Err(error(ErrorCode::Conflict, "the copies have changed, choose again"));
+        }
 
         let _gate = self.gate();
         self.check_backoff()?;

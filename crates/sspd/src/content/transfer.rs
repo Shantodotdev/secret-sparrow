@@ -1,19 +1,24 @@
 //! Moving data in from another password manager, and out to standard formats.
 
-use super::{EnvData, Handled, NewActivity, count, env_import::absolute, invalid};
+use super::{EnvData, Handled, NewActivity, count, env_import::absolute};
 use crate::{clock, open::OpenVault};
 use ssp_core::{
-    Id, export,
+    Id, SecretText, export,
     files::shred,
     import::{self, Imported},
-    model::{FieldKind, ItemKind, PersonalItem},
+    model::{
+        EnvSecret, FieldKind, ItemKind, PersonalItem,
+        personal::{MAX_HISTORY, MAX_TAGS},
+    },
 };
 use ssp_proto::{ProtoError, Response, types::*};
-use std::collections::HashMap;
+use std::{collections::HashMap, path::PathBuf};
 
 /// An import file, sorted into what is new and what is not.
 struct Sorted {
-    fresh: Vec<PersonalItem>,
+    /// New items, and existing ones that gain tags or old passwords.
+    changed: Vec<(Id, PersonalItem)>,
+    added: usize,
     preview: ItemImportPreview,
 }
 
@@ -27,15 +32,11 @@ pub(super) fn preview(open: &OpenVault, path: &str) -> Result<Handled, ProtoErro
 pub(super) fn import(open: &mut OpenVault, args: &ImportItems) -> Result<Handled, ProtoError> {
     open.personal()?;
     let path = absolute(&args.path)?;
-    let Sorted { fresh, preview } = sort(open, import::read(path)?)?;
+    let Sorted { changed, added, preview } = sort(open, import::read(path)?)?;
 
-    let items: Vec<_> = fresh
-        .into_iter()
-        .map(|item| Ok((Id::random()?, item)))
-        .collect::<Result<_, ssp_core::Error>>()?;
     open.change(|draft| {
         let keys = draft.personal()?;
-        for (id, item) in &items {
+        for (id, item) in &changed {
             draft.vault.put_personal(keys, *id, item)?;
         }
         Ok::<_, ProtoError>(())
@@ -45,7 +46,7 @@ pub(super) fn import(open: &mut OpenVault, args: &ImportItems) -> Result<Handled
     // out, because it may be the only copy.
     let shredded = args.shred && preview.skipped.is_empty() && shred(path).is_ok();
     let result = ItemImportResult {
-        added: count(items.len()),
+        added: count(added),
         duplicates: preview.duplicates,
         skipped: preview.skipped,
         shredded,
@@ -55,33 +56,50 @@ pub(super) fn import(open: &mut OpenVault, args: &ImportItems) -> Result<Handled
     Ok(Handled::logged(Response::ImportItems(result), activity))
 }
 
-pub(super) fn export(open: &OpenVault, args: &Export) -> Result<Handled, ProtoError> {
+/// Everything an export holds, copied out so that the slow encryption needs no access to the vault.
+pub struct ExportContent {
+    items: Vec<(Id, PersonalItem)>,
+    env: Vec<EnvSecret>,
+    folder: PathBuf,
+    passphrase: SecretText,
+}
+
+/// Collects what an export holds. The caller has checked its proof.
+pub fn collect_export(open: &OpenVault, args: Export) -> Result<ExportContent, ProtoError> {
     let items = open.vault().personal_items(open.personal()?)?;
-    let folder = absolute(&args.folder)?;
-    if args.passphrase.is_empty() {
-        return Err(invalid("the export needs a passphrase"));
-    }
-    let env: Vec<_> = EnvData::of(open)?.secrets.into_iter().map(|(_, secret)| secret).collect();
+    let env = EnvData::of(open)?.secrets.into_iter().map(|(_, secret)| secret).collect();
 
-    let data = export::ExportData { items: &items, env: &env, exported_at: clock::wall_ms() };
-    let files = export::write(folder, &args.passphrase, &data)?;
+    Ok(ExportContent {
+        items,
+        env,
+        folder: absolute(&args.folder)?.to_owned(),
+        passphrase: args.passphrase,
+    })
+}
 
-    let result = ExportResult {
+/// Encrypts, checks and writes both export files. This takes seconds.
+pub fn write_export(content: &ExportContent) -> Result<ExportResult, ProtoError> {
+    let ExportContent { items, env, folder, passphrase } = content;
+    let data = export::ExportData { items, env, exported_at: clock::wall_ms() };
+    let files = export::write(folder, passphrase, &data)?;
+
+    Ok(ExportResult {
         files: files.iter().map(|file| file.display().to_string()).collect(),
         items: count(items.len()),
         env_values: count(env.len()),
-    };
-    let activity = NewActivity::new(ActivityEvent::Exported);
-
-    Ok(Handled::logged(Response::Export(result), activity))
+    })
 }
 
 /// Splits a file into new items, duplicates and what cannot be stored.
 fn sort(open: &OpenVault, imported: Imported) -> Result<Sorted, ProtoError> {
     let existing = open.vault().personal_items(open.personal()?)?;
-    let mut known: HashMap<(ItemKind, &str), Vec<&PersonalItem>> = HashMap::new();
-    for (_, item) in &existing {
-        known.entry((item.kind, &item.title)).or_default().push(item);
+    let mut slots: Vec<Slot> = existing
+        .into_iter()
+        .map(|(id, item)| Slot { id: Some(id), item, changed: false })
+        .collect();
+    let mut known: HashMap<(ItemKind, String), Vec<usize>> = HashMap::new();
+    for (index, slot) in slots.iter().enumerate() {
+        known.entry((slot.item.kind, slot.item.title.clone())).or_default().push(index);
     }
 
     let mut preview = ItemImportPreview {
@@ -96,8 +114,7 @@ fn sort(open: &OpenVault, imported: Imported) -> Result<Sorted, ProtoError> {
             .map(|skipped| SkippedItem { title: skipped.title, reason: skipped.reason })
             .collect(),
     };
-    let mut fresh = Vec::new();
-    for item in &imported.items {
+    for item in imported.items {
         if let Err(error) = item.validate() {
             let title = item.title.chars().take(200).collect();
             preview.skipped.push(SkippedItem { title, reason: error.to_string() });
@@ -110,16 +127,61 @@ fn sort(open: &OpenVault, imported: Imported) -> Result<Sorted, ProtoError> {
             ItemKind::Identity => preview.identities += 1,
         }
 
-        let alike = known.entry((item.kind, &item.title)).or_default();
-        if alike.iter().any(|other| content(other) == content(item)) {
-            preview.duplicates += 1;
-        } else {
-            alike.push(item);
-            fresh.push(item.clone());
+        let alike = known.entry((item.kind, item.title.clone())).or_default();
+        let same = alike
+            .iter()
+            .filter_map(|index| slots.get(*index))
+            .position(|slot| content(&slot.item) == content(&item))
+            .and_then(|position| alike.get(position).copied());
+        match same.and_then(|index| slots.get_mut(index)) {
+            Some(slot) => {
+                preview.duplicates += 1;
+                slot.changed |= merge(&mut slot.item, &item);
+            }
+            None => {
+                alike.push(slots.len());
+                slots.push(Slot { id: None, item, changed: true });
+            }
         }
     }
 
-    Ok(Sorted { fresh, preview })
+    let added = slots.iter().filter(|slot| slot.id.is_none()).count();
+    let changed = slots
+        .into_iter()
+        .filter(|slot| slot.changed)
+        .map(|slot| Ok((slot.id.map_or_else(Id::random, Ok)?, slot.item)))
+        .collect::<Result<_, ssp_core::Error>>()?;
+
+    Ok(Sorted { changed, added, preview })
+}
+
+/// An item of the vault, or one that will be added.
+struct Slot {
+    /// None for a new one.
+    id: Option<Id>,
+    item: PersonalItem,
+    changed: bool,
+}
+
+/// Takes over what a duplicate has beyond the same values: tags, the star and old passwords. The
+/// import file may be shredded afterwards, so nothing of it may get lost. Returns whether
+/// anything was new.
+pub(super) fn merge(item: &mut PersonalItem, duplicate: &PersonalItem) -> bool {
+    let before = (item.tags.len(), item.favorite, item.history.len());
+    let room = MAX_TAGS.saturating_sub(item.tags.len());
+    let tags: Vec<_> = duplicate.tags.difference(&item.tags).take(room).cloned().collect();
+    item.tags.extend(tags);
+    item.favorite |= duplicate.favorite;
+
+    for past in &duplicate.history {
+        if !item.history.iter().any(|known| known.value == past.value) {
+            item.history.push(past.clone());
+        }
+    }
+    item.history.sort_by_key(|past| std::cmp::Reverse(past.replaced_at));
+    item.history.truncate(MAX_HISTORY);
+
+    before != (item.tags.len(), item.favorite, item.history.len())
 }
 
 /// The values of an item, in an order that does not depend on how its fields are arranged.

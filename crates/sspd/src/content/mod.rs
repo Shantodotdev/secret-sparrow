@@ -17,6 +17,7 @@ pub use env_import::{compare_values, store_values};
 pub use keys::{list_keys, stage_values};
 pub use projects::find_project;
 pub use report::{generate, strength};
+pub use transfer::{ExportContent, collect_export, write_export};
 
 use crate::{activity::NewActivity, open::OpenVault};
 use ssp_core::{
@@ -134,7 +135,6 @@ pub fn handle(
 
         Request::PreviewItemImport(args) => transfer::preview(open, &args.path),
         Request::ImportItems(args) => transfer::import(open, &args),
-        Request::Export(args) => transfer::export(open, &args),
 
         _ => Err(ProtoError::new(ErrorCode::BadRequest, "this request is not about the content")),
     }

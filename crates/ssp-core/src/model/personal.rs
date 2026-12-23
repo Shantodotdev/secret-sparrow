@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 
 const MAX_FIELDS: usize = 100;
 const MAX_FIELD_LEN: usize = 256 * 1024;
-const MAX_TAGS: usize = 50;
+/// How many tags an item can have.
+pub const MAX_TAGS: usize = 50;
 /// How many earlier passwords an item keeps.
 pub const MAX_HISTORY: usize = 20;
 

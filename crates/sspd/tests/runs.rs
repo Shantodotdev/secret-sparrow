@@ -250,11 +250,29 @@ async fn runs_that_make_no_sense_are_refused() {
     let missing = cli.call(run("dev", &["ABSENT"])).await.unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
     assert!(missing.message.contains("ABSENT"));
+    let none = RunEnv { allow_missing: true, ..run("dev", &["ABSENT"]) };
+    assert_eq!(cli.call(none).await.unwrap_err().code, ErrorCode::NotFound);
     let stage = cli.call(run("staging", &[])).await.unwrap_err();
     assert_eq!(stage.code, ErrorCode::NotFound);
     let by_origin =
         RunEnv { project: ProjectRef::Origin("example.invalid/demo".into()), ..run("dev", &[]) };
     cli.held(by_origin).await;
+}
+
+/// `.ssp.toml` lists what a project needs, and a stage may hold only a part of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_allows_missing_keys_gets_only_the_ones_that_exist() {
+    let agent = Agent::seeded().await;
+    let mut app = agent.app().await;
+    let mut cli = agent.connect().await;
+
+    let asked = RunEnv { allow_missing: true, ..run("dev", &["API_KEY", "ABSENT"]) };
+    let waiting = cli.held(asked).await;
+    let approval = app.approval().await;
+    let ApprovalKind::Run(shown) = &approval.kind else { panic!("an import") };
+    assert_eq!(shown.keys.iter().collect::<Vec<_>>(), ["API_KEY"]);
+    app.decide(approval.id, Decision::Once).await.unwrap();
+    assert_eq!(values(&cli.collect(waiting.ticket).await), [("API_KEY", DEV_VALUE)]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

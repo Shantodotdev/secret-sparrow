@@ -400,6 +400,7 @@ pub fn run(stage: &str, keys: &[&str]) -> RunEnv {
         stage: stage.into(),
         command: COMMAND.map(str::to_owned).to_vec(),
         keys: keys.iter().map(|&key| key.to_owned()).collect(),
+        allow_missing: false,
         unmasked: false,
     }
 }
