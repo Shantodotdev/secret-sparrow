@@ -1,4 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
+import type { Ref } from "react";
 import { Badge } from "./badge";
 
 export type Tab = {
@@ -11,9 +12,22 @@ export type Tab = {
 };
 
 /** Tabs that are routes: each one has its own address. */
-export function Tabs({ label, tabs }: { label: string; tabs: Tab[] }) {
+export function Tabs({
+  label,
+  tabs,
+  ref,
+}: {
+  label: string;
+  tabs: Tab[];
+  /** The part that scrolls when the tabs do not fit. */
+  ref?: Ref<HTMLElement>;
+}) {
   return (
-    <nav aria-label={label} className="flex min-w-0 gap-5 overflow-x-auto border-b border-line">
+    <nav
+      ref={ref}
+      aria-label={label}
+      className="flex min-w-0 gap-5 overflow-x-auto border-b border-line"
+    >
       {tabs.map((tab) => (
         <Link
           key={`${tab.to} ${tab.label}`}

@@ -5,6 +5,7 @@ import { visibleText } from "../../lib/untrusted";
 import { Badge, type Tone } from "../badge";
 import { Button } from "../button";
 import { Checkbox } from "../checkbox";
+import { useDiscardGuard } from "../discard-guard";
 import { Field } from "../field";
 import { Fingerprint } from "../fingerprint";
 import { Icon } from "../icon";
@@ -24,27 +25,54 @@ type ImportDialogProps = {
 };
 
 export function ImportDialog({ open, onClose, ...rest }: ImportDialogProps) {
+  const [dirty, setDirty] = useState(false);
+  const discard = useDiscardGuard(open && dirty);
+  const close = () => discard.guard(onClose);
+
   return (
-    <Modal open={open} onClose={onClose} title="Import keys" size="lg">
-      {/* Remounted on open and close, so pasted text is not kept. */}
-      <ImportForm key={String(open)} {...rest} onClose={onClose} />
-    </Modal>
+    <>
+      {/* Before the dialog, so that focus goes back to the opener last. */}
+      {discard.dialog}
+      <Modal open={open} onClose={close} title="Import keys" size="lg">
+        {/* Remounted on open and close, so pasted text is not kept. */}
+        <ImportForm
+          key={String(open)}
+          {...rest}
+          onDirty={setDirty}
+          onCancel={close}
+          onClose={onClose}
+        />
+      </Modal>
+    </>
   );
 }
 
-function ImportForm({ project, onClose, ...props }: Omit<ImportDialogProps, "open">) {
+type ImportFormProps = Omit<ImportDialogProps, "open"> & {
+  onDirty: (dirty: boolean) => void;
+  onCancel: () => void;
+};
+
+function ImportForm({ project, onDirty, onCancel, onClose, ...props }: ImportFormProps) {
   const [stage, setStage] = useState(props.stage);
   const [from, setFrom] = useState<"file" | "text">("file");
   const [text, setText] = useState("");
-  const [review, setReview] = useState<{ source: EnvSource; preview: EnvImportPreview } | null>(
-    null,
-  );
+  // The stage is the previewed one, which is the only one that may be imported into.
+  const [review, setReview] = useState<{
+    stage: string;
+    source: EnvSource;
+    preview: EnvImportPreview;
+  } | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const pick = useCommand("pick_file");
   const preview = useCommand("preview_env_import");
   const save = useCommand("import_env");
   const form = useRef<HTMLFormElement>(null);
   const step = useRef(review);
+  const wanted = useRef(stage);
+  wanted.current = stage;
+
+  const dirty = review ? "text" in review.source : text.trim() !== "";
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
   // A new step replaces the focused control, and focus must stay inside the dialog.
   useEffect(() => {
@@ -53,10 +81,13 @@ function ImportForm({ project, onClose, ...props }: Omit<ImportDialogProps, "ope
     form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [review]);
 
-  const show = async (source: EnvSource) => {
-    const answer = await preview.run({ project: project.id, stage, source });
+  const show = async (source: EnvSource): Promise<void> => {
+    const into = wanted.current;
+    const answer = await preview.run({ project: project.id, stage: into, source });
     if (!answer) return;
-    setReview({ source, preview: answer });
+    // The stage was changed while this was read: preview the new one instead.
+    if (wanted.current !== into) return show(source);
+    setReview({ stage: into, source, preview: answer });
     setChosen(answer.keys.filter(canImport).map((key) => key.name));
   };
   const chooseFile = async () => {
@@ -77,7 +108,7 @@ function ImportForm({ project, onClose, ...props }: Omit<ImportDialogProps, "ope
     if (chosen.length === 0) return;
     const done = await save.run({
       project: project.id,
-      stage,
+      stage: review.stage,
       source: review.source,
       keys: chosen,
     });
@@ -89,7 +120,7 @@ function ImportForm({ project, onClose, ...props }: Omit<ImportDialogProps, "ope
       <form ref={form} onSubmit={submit}>
         <p className="mb-3 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
           <span>Into</span>
-          <Badge tone="blue">{stage}</Badge>
+          <Badge tone="blue">{review.stage}</Badge>
           {"file" in review.source && (
             <span className="min-w-0 truncate" title={visibleText(review.source.file)}>
               from {visibleText(review.source.file)}
@@ -188,7 +219,7 @@ function ImportForm({ project, onClose, ...props }: Omit<ImportDialogProps, "ope
       )}
 
       <div className="mt-4 flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onCancel}>Cancel</Button>
         <Button
           type="submit"
           variant="primary"

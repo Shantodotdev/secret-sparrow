@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ItemDetail, ItemKind } from "../../lib/api";
 import { needsUnlock } from "../../lib/errors";
@@ -8,7 +7,7 @@ import { unsavedDraft } from "../../lib/ui-state";
 import { useCommand } from "../../lib/use-command";
 import { Button } from "../button";
 import { Checkbox } from "../checkbox";
-import { ConfirmDialog } from "../confirm-dialog";
+import { useDiscardGuard } from "../discard-guard";
 import { Field } from "../field";
 import { Input } from "../input";
 import { FormField } from "./form-field";
@@ -42,24 +41,12 @@ export function ItemForm({ kind, item, drawer, onCancel, onSaved }: ItemFormProp
   const [draft, setDraft] = useState<Draft>(initial);
   const [problem, setProblem] = useState<ReturnType<typeof draftProblem>>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [discarding, setDiscarding] = useState(false);
   const known = useQuery(itemsQuery).data;
   const tags = useMemo(() => allTags(known ?? []), [known]);
   const title = useRef<HTMLInputElement>(null);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
-  // Read by the router outside of rendering.
-  const unsaved = useRef(dirty);
-  unsaved.current = dirty;
-
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) =>
-      unsaved.current &&
-      (current.pathname !== next.pathname ||
-        JSON.stringify(current.search) !== JSON.stringify(next.search)),
-    withResolver: true,
-    enableBeforeUnload: false,
-  });
+  const discard = useDiscardGuard(dirty);
 
   useEffect(() => title.current?.focus(), []);
   useEffect(() => {
@@ -69,7 +56,7 @@ export function ItemForm({ kind, item, drawer, onCancel, onSaved }: ItemFormProp
 
   const save = useCommand("save_item", {
     onDone: ({ id }) => {
-      unsaved.current = false;
+      discard.saved();
       onSaved(id);
     },
     onError: (error) => {
@@ -91,7 +78,7 @@ export function ItemForm({ kind, item, drawer, onCancel, onSaved }: ItemFormProp
     void save.run(toSave(draft, kind, item?.id ?? null));
   };
 
-  const cancel = () => (dirty ? setDiscarding(true) : onCancel());
+  const cancel = () => discard.guard(onCancel);
 
   const escape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -193,21 +180,7 @@ export function ItemForm({ kind, item, drawer, onCancel, onSaved }: ItemFormProp
         </Button>
       </div>
 
-      <ConfirmDialog
-        open={discarding || blocker.status === "blocked"}
-        onClose={() => {
-          setDiscarding(false);
-          blocker.reset?.();
-        }}
-        title="Discard your changes?"
-        confirmLabel="Discard"
-        danger
-        onConfirm={() => {
-          unsaved.current = false;
-          if (blocker.status === "blocked") blocker.proceed();
-          else onCancel();
-        }}
-      />
+      {discard.dialog}
     </form>
   );
 }

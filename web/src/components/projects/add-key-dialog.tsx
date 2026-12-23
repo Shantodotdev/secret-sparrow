@@ -1,8 +1,9 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ProjectSummary } from "../../lib/api";
 import { useCommand } from "../../lib/use-command";
 import { Button } from "../button";
 import { Checkbox } from "../checkbox";
+import { useDiscardGuard } from "../discard-guard";
 import { Field } from "../field";
 import { Icon } from "../icon";
 import { Input } from "../input";
@@ -24,27 +25,39 @@ type AddKeyDialogProps = {
 export function AddKeyDialog({ open, onClose, ...rest }: AddKeyDialogProps) {
   const [another, setAnother] = useState(false);
 
+  const [dirty, setDirty] = useState(false);
+  const discard = useDiscardGuard(open && dirty);
+  const close = () => discard.guard(onClose);
+
   return (
-    <Modal open={open} onClose={onClose} title="Add key">
-      {/* Remounted on open and close, so a typed value is not kept. */}
-      <AddKeyForm
-        key={String(open)}
-        {...rest}
-        another={another}
-        onAnother={setAnother}
-        onClose={onClose}
-      />
-    </Modal>
+    <>
+      {/* Before the dialog, so that focus goes back to the opener last. */}
+      {discard.dialog}
+      <Modal open={open} onClose={close} title="Add key">
+        {/* Remounted on open and close, so a typed value is not kept. */}
+        <AddKeyForm
+          key={String(open)}
+          {...rest}
+          another={another}
+          onAnother={setAnother}
+          onDirty={setDirty}
+          onCancel={close}
+          onClose={onClose}
+        />
+      </Modal>
+    </>
   );
 }
 
 type AddKeyFormProps = Omit<AddKeyDialogProps, "open"> & {
   another: boolean;
   onAnother: (another: boolean) => void;
+  onDirty: (dirty: boolean) => void;
+  onCancel: () => void;
 };
 
 function AddKeyForm(props: AddKeyFormProps) {
-  const { project, another, onClose } = props;
+  const { project, another, onDirty, onClose } = props;
   const [stage, setStage] = useState(props.stage);
   const [name, setName] = useState(props.name);
   const [value, setValue] = useState("");
@@ -62,6 +75,8 @@ function AddKeyForm(props: AddKeyFormProps) {
 
   const nameProblem = name ? keyNameProblem(name) : null;
   const problem = valueProblem(value);
+  const dirty = value !== "" || note !== "" || (name !== "" && name !== props.name);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const ready = name !== "" && value !== "" && !nameProblem && !problem;
 
   const add = async (event: FormEvent) => {
@@ -130,7 +145,7 @@ function AddKeyForm(props: AddKeyFormProps) {
           )}
         </p>
         <div className="ml-auto flex gap-2">
-          <Button onClick={onClose}>{added ? "Done" : "Cancel"}</Button>
+          <Button onClick={props.onCancel}>{added ? "Done" : "Cancel"}</Button>
           <Button type="submit" variant="primary" busy={save.busy} disabled={!ready}>
             Add
           </Button>

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProjectSummary } from "../../lib/api";
+import { useOverflow } from "../../lib/hooks";
 import { projectsQuery } from "../../lib/queries";
 import { useShortcut } from "../../lib/shortcut-registry";
 import { visibleText } from "../../lib/untrusted";
@@ -10,11 +11,15 @@ import { EmptyState } from "../empty-state";
 import { ErrorState } from "../error-state";
 import { Page } from "../page";
 import { PageHeader } from "../page-header";
-import { Bone, SkeletonPanel } from "../skeleton";
+import { Bone } from "../skeleton";
 import { Tabs, type Tab } from "../tabs";
 import { AddKeyDialog } from "./add-key-dialog";
+import { CompareSkeleton } from "./compare-screen";
 import { ImportDialog } from "./import-dialog";
 import { ProjectActionsContext, type ProjectActions } from "./project-actions";
+import { RunsSkeleton } from "./runs-screen";
+import { SettingsSkeleton } from "./settings-screen";
+import { StageSkeleton } from "./stage-screen";
 
 /** The header, tabs and dialogs around the tabs of a project. */
 export function ProjectFrame({ projectId, children }: { projectId: string; children: ReactNode }) {
@@ -43,12 +48,21 @@ export function ProjectFrame({ projectId, children }: { projectId: string; child
             <Bone className="h-3 w-16" />
             <Bone className="h-3 w-12" />
           </div>
-          <Bone className="h-control w-56 shrink-0 rounded-full" />
-          <SkeletonPanel rows={8} className="min-h-0 flex-1" />
+          <TabSkeleton />
         </>
       )}
     </Page>
   );
+}
+
+/** The shape of the tab the address names, while the project itself is still unknown. */
+function TabSkeleton() {
+  const path = useLocation({ select: (location) => location.pathname });
+
+  if (path.endsWith("/compare")) return <CompareSkeleton />;
+  if (path.endsWith("/runs")) return <RunsSkeleton />;
+  if (path.endsWith("/settings")) return <SettingsSkeleton />;
+  return <StageSkeleton />;
 }
 
 function LoadedProject({ project, children }: { project: ProjectSummary; children: ReactNode }) {
@@ -111,7 +125,8 @@ function LoadedProject({ project, children }: { project: ProjectSummary; childre
 function ProjectTabs({ project }: { project: ProjectSummary }) {
   const projectId = project.id;
   const params = { projectId };
-  const stages = useRef<HTMLDivElement>(null);
+  const stages = useRef<HTMLElement>(null);
+  const hidden = useOverflow(() => stages.current, "x");
   const path = useLocation({ select: (location) => location.pathname });
 
   useEffect(() => {
@@ -134,8 +149,20 @@ function ProjectTabs({ project }: { project: ProjectSummary }) {
 
   return (
     <div className="flex shrink-0">
-      <div ref={stages} className="min-w-0 flex-1">
-        <Tabs label="Stages" tabs={stageTabs} />
+      <div className="relative min-w-0 flex-1">
+        <Tabs ref={stages} label="Stages" tabs={stageTabs} />
+        {hidden.before && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute top-0 bottom-px left-0 w-8 bg-linear-to-r from-page to-transparent"
+          />
+        )}
+        {hidden.after && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute top-0 right-0 bottom-px w-8 bg-linear-to-l from-page to-transparent"
+          />
+        )}
       </div>
       <div className="shrink-0 *:pl-5">
         <Tabs label="Project" tabs={otherTabs} />

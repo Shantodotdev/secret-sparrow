@@ -42,6 +42,9 @@ function Split({ base }: { base: Base }) {
   }
   const shown = drawer && !itemId && !creating ? last : { id: itemId, creating };
 
+  // The item that was just added, whose Edit button takes focus.
+  const [created, setCreated] = useState<string>();
+
   // After the drawer closes, focus must not be left on nothing.
   const closed = drawer && !itemId && !creating && (last.id ?? last.creating) !== undefined;
   useEffect(() => {
@@ -77,13 +80,18 @@ function Split({ base }: { base: Base }) {
         close();
         focusLater("[aria-haspopup=menu]");
       }}
-      onSaved={(id) => void navigate({ to: "/items/$itemId", params: { itemId: id }, search: {} })}
+      onSaved={(id) => {
+        setCreated(id);
+        void navigate({ to: "/items/$itemId", params: { itemId: id }, search: {} });
+      }}
     />
   ) : shown.id ? (
     <ItemDetailPane
       key={shown.id}
       id={shown.id}
       drawer={drawer}
+      focusEdit={shown.id === created}
+      onFocused={() => setCreated(undefined)}
       onDeleted={() => {
         close();
         focusLater("input");

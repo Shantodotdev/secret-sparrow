@@ -1,10 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { api, type MaskedKey, type ProjectDetail } from "../../lib/api";
 import { reportError } from "../../lib/errors";
 import { wrapIndex } from "../../lib/focus";
-import { useNow } from "../../lib/hooks";
+import { useFocusAfterRemoval, useNow } from "../../lib/hooks";
 import { toast } from "../../lib/toast";
 import { Badge } from "../badge";
 import { Button } from "../button";
@@ -60,6 +60,16 @@ export function StageScreen({ project, stage, openKey }: StageScreenProps) {
     () => stageRows(project, stage, { search, filter, sort }, now),
     [project, stage, search, filter, sort, now],
   );
+  const toolbar = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const remove = useFocusAfterRemoval(
+    rows.map((row) => (row.kind === "key" ? row.key.id : `missing ${row.name}`)),
+    (index) => {
+      const at = Math.min(index, rows.length - 1);
+      const next = list.current?.querySelector<HTMLElement>(`[data-index="${at}"] [data-row]`);
+      (next ?? toolbar.current?.querySelector("input"))?.focus();
+    },
+  );
 
   const open = (key: string | undefined) =>
     void navigate({
@@ -82,7 +92,7 @@ export function StageScreen({ project, stage, openKey }: StageScreenProps) {
 
   return (
     <>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <div ref={toolbar} className="flex shrink-0 flex-wrap items-center gap-2">
         <SearchInput label="Search keys" value={search} onChange={setSearch} className="w-64!" />
         <FilterSelect
           label="Show"
@@ -117,6 +127,7 @@ export function StageScreen({ project, stage, openKey }: StageScreenProps) {
       {rows.length > 0 ? (
         <KeyList
           key={`${search} ${filter} ${sort}`}
+          ref={list}
           rows={rows}
           onOpen={open}
           onCopy={copy}
@@ -150,6 +161,7 @@ export function StageScreen({ project, stage, openKey }: StageScreenProps) {
         project={project}
         openKey={project.keys.find((key) => key.id === openKey && key.stage === stage)}
         onClose={() => open(undefined)}
+        remove={(id) => remove(id, () => api.call("delete_key", { id }))}
       />
       <ConfirmDialog
         open={deleting.open}
@@ -157,7 +169,10 @@ export function StageScreen({ project, stage, openKey }: StageScreenProps) {
         title="Delete key"
         confirmLabel="Delete"
         danger
-        onConfirm={() => api.call("delete_key", { id: deleting.key!.id })}
+        onConfirm={() => {
+          const { id } = deleting.key!;
+          return remove(id, () => api.call("delete_key", { id }));
+        }}
       >
         <span className="break-all">
           <span className="font-mono text-ink">{deleting.key?.name}</span> is removed from {stage}.
@@ -168,6 +183,7 @@ export function StageScreen({ project, stage, openKey }: StageScreenProps) {
 }
 
 type KeyListProps = {
+  ref: Ref<HTMLDivElement>;
   rows: StageRow[];
   onOpen: (id: string) => void;
   onCopy: (key: MaskedKey) => void;
@@ -176,7 +192,7 @@ type KeyListProps = {
 };
 
 /** Only the rows in view are drawn, so the arrow keys scroll before they move focus. */
-function KeyList({ rows, onOpen, onCopy, onDelete, onAdd }: KeyListProps) {
+function KeyList({ ref, rows, onOpen, onCopy, onDelete, onAdd }: KeyListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
     count: rows.length,
@@ -212,7 +228,7 @@ function KeyList({ rows, onOpen, onCopy, onDelete, onAdd }: KeyListProps) {
   };
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden panel">
+    <div ref={ref} className="@container flex min-h-0 flex-1 flex-col overflow-hidden panel">
       <KeyColumns />
       <div ref={scroller} onKeyDown={move} className="min-h-0 flex-1 overflow-y-auto px-1.5">
         <div className="relative" style={{ height: virtual.getTotalSize() }}>

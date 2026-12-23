@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../confirm-dialog";
 import { CopyButton } from "../copy-button";
 import { Field } from "../field";
 import { Fingerprint } from "../fingerprint";
+import { useDiscardGuard } from "../discard-guard";
 import { Drawer } from "../modal";
 import { RelativeTime } from "../relative-time";
 import { RevealValue } from "../reveal-value";
@@ -22,9 +23,11 @@ type KeyDrawerProps = {
   /** Undefined closes the drawer. */
   openKey: MaskedKey | undefined;
   onClose: () => void;
+  /** Deletes the key; the screen behind looks after focus. */
+  remove: (id: string) => Promise<unknown>;
 };
 
-export function KeyDrawer({ project, openKey, onClose }: KeyDrawerProps) {
+export function KeyDrawer({ project, openKey, onClose, remove }: KeyDrawerProps) {
   // Kept while the drawer slides out.
   const [shown, setShown] = useState(openKey);
   if (openKey && openKey !== shown) setShown(openKey);
@@ -38,16 +41,23 @@ export function KeyDrawer({ project, openKey, onClose }: KeyDrawerProps) {
           project={project}
           entry={shown}
           onClose={onClose}
+          remove={remove}
         />
       )}
     </Drawer>
   );
 }
 
-type KeyDetailsProps = { project: ProjectDetail; entry: MaskedKey; onClose: () => void };
+type KeyDetailsProps = Pick<KeyDrawerProps, "project" | "onClose" | "remove"> & {
+  entry: MaskedKey;
+};
 
-function KeyDetails({ project, entry, onClose }: KeyDetailsProps) {
+function KeyDetails({ project, entry, onClose, remove }: KeyDetailsProps) {
   const [deleting, setDeleting] = useState(false);
+  const [value, setValue] = useState("");
+  const [note, setNote] = useState(entry.note);
+  // Closing the drawer is a change of route, so the guard sees every way out.
+  const discard = useDiscardGuard(value !== "" || note !== entry.note);
   const same = sameValue(project, entry);
   const runs = project.runs
     .filter((run) => run.stage === entry.stage && run.keys.includes(entry.name))
@@ -80,8 +90,8 @@ function KeyDetails({ project, entry, onClose }: KeyDetailsProps) {
         </p>
       </Section>
 
-      <RotateForm project={project.id} entry={entry} />
-      <NoteForm project={project.id} entry={entry} />
+      <RotateForm project={project.id} entry={entry} value={value} onChange={setValue} />
+      <NoteForm project={project.id} entry={entry} note={note} onChange={setNote} />
 
       <Section title="Same value in">
         {same.length > 0 ? (
@@ -153,7 +163,8 @@ function KeyDetails({ project, entry, onClose }: KeyDetailsProps) {
         confirmLabel="Delete"
         danger
         onConfirm={async () => {
-          await api.call("delete_key", { id: entry.id });
+          await remove(entry.id);
+          discard.saved();
           onClose();
         }}
       >
@@ -161,6 +172,7 @@ function KeyDetails({ project, entry, onClose }: KeyDetailsProps) {
           <span className="font-mono text-ink">{entry.name}</span> is removed from {entry.stage}.
         </span>
       </ConfirmDialog>
+      {discard.dialog}
     </div>
   );
 }
@@ -174,8 +186,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RotateForm({ project, entry }: { project: string; entry: MaskedKey }) {
-  const [value, setValue] = useState("");
+type RotateFormProps = {
+  project: string;
+  entry: MaskedKey;
+  value: string;
+  onChange: (value: string) => void;
+};
+
+function RotateForm({ project, entry, value, onChange }: RotateFormProps) {
   const save = useCommand("save_key");
   const problem = valueProblem(value);
   const form = useRef<HTMLFormElement>(null);
@@ -186,14 +204,14 @@ function RotateForm({ project, entry }: { project: string; entry: MaskedKey }) {
     const { stage, name, note } = entry;
     const done = await save.run({ project, stage, name, value, note, create: false });
     if (!done) return;
-    setValue("");
+    onChange("");
     // The button turns off, and focus must stay inside the drawer.
     form.current?.querySelector("textarea")?.focus();
   };
 
   return (
     <form ref={form} onSubmit={rotate} aria-label="Rotate">
-      <SecretField label="New value" value={value} onChange={setValue} error={problem} />
+      <SecretField label="New value" value={value} onChange={onChange} error={problem} />
       <div className="flex justify-end">
         <Button type="submit" icon="refresh" busy={save.busy} disabled={!value || !!problem}>
           Rotate
@@ -203,8 +221,14 @@ function RotateForm({ project, entry }: { project: string; entry: MaskedKey }) {
   );
 }
 
-function NoteForm({ project, entry }: { project: string; entry: MaskedKey }) {
-  const [note, setNote] = useState(entry.note);
+type NoteFormProps = {
+  project: string;
+  entry: MaskedKey;
+  note: string;
+  onChange: (note: string) => void;
+};
+
+function NoteForm({ project, entry, note, onChange }: NoteFormProps) {
   const save = useCommand("save_key");
   const form = useRef<HTMLFormElement>(null);
 
@@ -223,7 +247,7 @@ function NoteForm({ project, entry }: { project: string; entry: MaskedKey }) {
           rows={2}
           value={note}
           maxLength={2000}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => onChange(event.target.value)}
         />
       </Field>
       <div className="flex justify-end">

@@ -13,10 +13,13 @@ type ItemDetailProps = {
   id: string;
   drawer: boolean;
   onDeleted: () => void;
+  /** Takes focus to Edit once the item is read. */
+  focusEdit: boolean;
+  onFocused: () => void;
 };
 
 /** The chosen item, read or edited in place. */
-export function ItemDetailPane({ id, drawer, onDeleted }: ItemDetailProps) {
+export function ItemDetailPane({ id, drawer, onDeleted, focusEdit, onFocused }: ItemDetailProps) {
   const item = useQuery(itemQuery(id));
   const [editing, setEditing] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
@@ -27,6 +30,11 @@ export function ItemDetailPane({ id, drawer, onDeleted }: ItemDetailProps) {
     if (wasEditing.current && !editing) edit.current?.focus();
     wasEditing.current = editing;
   }, [editing]);
+  useEffect(() => {
+    if (!focusEdit || !edit.current) return;
+    edit.current.focus();
+    onFocused();
+  });
 
   if (item.error instanceof ApiError && item.error.code === "not_found") {
     return <EmptyState icon="search" title="This item is gone" />;
