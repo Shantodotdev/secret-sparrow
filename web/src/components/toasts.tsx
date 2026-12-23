@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useNow } from "../lib/hooks";
+import { modalStack } from "../lib/modal-stack";
 import { toast, toastStore, type Toast } from "../lib/toast";
 import { Icon } from "./icon";
 
@@ -52,12 +53,14 @@ function ToastItem({ entry }: { entry: Toast }) {
 /** Where toasts appear. Render it once, at the root. */
 export function Toasts() {
   const entries = toastStore.use();
+  // Dialogs and drawers have their buttons at the bottom, so toasts move out of the way.
+  const covering = modalStack.use().length > 0;
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-30 flex max-w-[calc(100vw-32px)] flex-col items-end gap-2"
+      className={`pointer-events-none fixed right-4 z-30 flex max-w-[calc(100vw-32px)] flex-col items-end gap-2 ${covering ? "top-4" : "bottom-4"}`}
     >
       {entries.map((entry) => (
         <ToastItem key={entry.id} entry={entry} />

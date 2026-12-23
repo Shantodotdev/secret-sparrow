@@ -112,7 +112,7 @@ export function sentence(entry: ActivityEntry, projectName: string | null): stri
     case "backed_up":
       return detail ? `Backed up to ${detail}` : "Backed up";
     case "restored":
-      return withDetail("Restored an earlier version");
+      return withDetail("Restored a backup or earlier version");
     case "settings_changed":
       return withDetail("Settings changed");
   }

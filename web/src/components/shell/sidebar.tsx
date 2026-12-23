@@ -58,14 +58,17 @@ export function Sidebar() {
 
   return (
     <aside
-      // In a very short window the whole sidebar scrolls, so the projects stay reachable.
-      className={`flex h-full shrink-0 flex-col border-r border-line bg-sidebar [@media(max-height:560px)]:overflow-y-auto ${rail ? "w-rail px-2 pt-4 pb-3" : "w-sidebar px-3 pt-6 pb-3"}`}
+      // Short windows get tighter rows, so that the projects keep some room.
+      className={`flex h-full shrink-0 flex-col border-r border-line bg-sidebar [@media(max-height:560px)]:pt-2 [@media(max-height:560px)]:pb-2 [@media(max-height:560px)]:[--spacing-nav:30px] ${rail ? "w-rail px-2 pt-4 pb-3" : "w-sidebar px-3 pt-6 pb-3"}`}
     >
-      <Logo size={rail ? 36 : 56} className="self-center" />
+      <Logo
+        size={rail ? 36 : 56}
+        className="shrink-0 self-center [@media(max-height:560px)]:size-8"
+      />
 
       <nav
         aria-label="Main"
-        className={`mt-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto [@media(max-height:560px)]:flex-none [@media(max-height:560px)]:overflow-visible ${rail ? "[scrollbar-width:none]" : "-mr-1.5 pr-1.5"}`}
+        className={`mt-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto [@media(max-height:560px)]:mt-2 [@media(max-height:560px)]:gap-2 ${rail ? "scrollbar-none" : "-mr-1.5 pr-1.5"}`}
       >
         <Group label="Vault" rail={rail}>
           {VAULT_PAGES.map((page) => item(page))}
