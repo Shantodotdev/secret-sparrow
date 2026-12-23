@@ -505,10 +505,15 @@ const handlers: Handlers = {
     duplicates: 2,
     skipped: [{ title: "Office server", reason: "SSH keys are not supported yet" }],
   }),
-  import_items: ({ shred }) => {
+  import_items: () => {
     record("imported", "236 items");
     changed();
-    return { added: 234, duplicates: 2, skipped: [], shredded: shred };
+    return {
+      added: 234,
+      duplicates: 2,
+      skipped: [{ title: "Office server", reason: "SSH keys are not supported yet" }],
+      shredded: false,
+    };
   },
   export: ({ folder, proof }) => {
     checkProof(proof);

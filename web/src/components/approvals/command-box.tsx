@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useScrolls } from "./use-scrolls";
 
 type ScrollBoxProps = { label: string; text: string; className?: string };
 
@@ -7,19 +7,7 @@ type ScrollBoxProps = { label: string; text: string; className?: string };
  * says how long it is. `text` must already have its hidden characters written out.
  */
 export function ScrollBox({ label, text, className = "max-h-28" }: ScrollBoxProps) {
-  const box = useRef<HTMLPreElement>(null);
-  const [scrolls, setScrolls] = useState(false);
-
-  useLayoutEffect(() => {
-    const element = box.current;
-    if (!element) return;
-
-    const measure = () => setScrolls(element.scrollHeight > element.clientHeight + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => observer.disconnect();
-  }, [text]);
+  const { box, scrolls } = useScrolls<HTMLPreElement>(text);
 
   return (
     <div className="min-w-0">

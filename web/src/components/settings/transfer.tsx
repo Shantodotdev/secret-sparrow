@@ -16,6 +16,7 @@ import { useFormError } from "../gates/use-form-error";
 import { Input, PasswordInput } from "../input";
 import { Menu } from "../menu";
 import { Segmented } from "../segmented";
+import { PersonalGate } from "../personal-gate";
 import { SkeletonRows } from "../skeleton";
 import { Group, Path, Row } from "./parts";
 import { FormButtons, FormDialog } from "./security-dialogs";
@@ -51,6 +52,8 @@ function Preview({ file, onClose }: { file: ChosenFile; onClose: (r?: ItemImport
   const [shred, setShred] = useState(true);
   const run = useCommand("import_items", { onDone: onClose });
   const { preview } = file;
+  // The agent keeps such a file too: it may be the only copy of what was left out.
+  const incomplete = preview.skipped.length > 0;
   const counts = [
     ["Logins", preview.logins],
     ["Notes", preview.notes],
@@ -72,9 +75,13 @@ function Preview({ file, onClose }: { file: ChosenFile; onClose: (r?: ItemImport
       </dl>
       <Skipped items={preview.skipped} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <Checkbox checked={shred} onChange={setShred}>
-          Shred the file afterwards
-        </Checkbox>
+        {incomplete ? (
+          <p className="text-sm text-soft">The file stays, because parts of it are left out.</p>
+        ) : (
+          <Checkbox checked={shred} onChange={setShred}>
+            Shred the file afterwards
+          </Checkbox>
+        )}
         <div className="ml-auto flex gap-2">
           <Button onClick={() => onClose()}>Cancel</Button>
           <Button
@@ -82,7 +89,7 @@ function Preview({ file, onClose }: { file: ChosenFile; onClose: (r?: ItemImport
             autoFocus
             busy={run.busy}
             disabled={total === 0}
-            onClick={() => void run.run({ path: file.path, shred })}
+            onClick={() => void run.run({ path: file.path, shred: shred && !incomplete })}
           >
             Import {count(total, "item")}
           </Button>
@@ -300,8 +307,10 @@ function EnvImport() {
 export function TransferSettings() {
   return (
     <>
-      <Import />
-      <Export />
+      <PersonalGate>
+        <Import />
+        <Export />
+      </PersonalGate>
       <EnvImport />
     </>
   );
