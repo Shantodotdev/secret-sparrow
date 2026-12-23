@@ -22,6 +22,16 @@ Notable choices made while building the first release, newest section last. The 
 - **Password strength and the generator need no session.** They touch no vault data, and the first run needs them before a vault exists.
 - **PIN and security key material is stored sealed by the vault itself**, so a PIN survives a restart but only works after the next full unlock.
 
+- **Reading lists does not count as use.** The app loads visible lists again whenever something changes, for example each time an agent runs a command. If that counted, personal items would never lock. The app reports real input instead, at most every 20 seconds.
+- **A backup can be restored without a session while the vault is locked.** Otherwise a damaged vault or a lost keyring entry would block its own repair. It needs the backup's password and secret key, and the replaced file is kept.
+- **Five wrong passwords start a wait** of 30 seconds, doubling to 5 minutes.
+- **`ssp` stays readable until the agent has answered `Hello`**, and protects itself before it asks for values. The agent needs that moment to read which program and folder is asking.
+
+## Import and export
+
+- **An import file is not shredded when something in it was skipped**, because it may be the only copy of an attachment or SSH key.
+- **Every export is read back and compared** before it is written, in both formats.
+
 ## Front end
 
 - **TanStack Router with plain Vite**, not TanStack Start: the app has no server, and the smaller setup needs no inline script, which keeps the content policy strict.
