@@ -271,8 +271,9 @@ fn check_slug(what: &str, text: &str) -> Result<()> {
 
 /// Checks the name of an env key.
 ///
-/// Refuses names that make programs load other code or change which program runs, because a
-/// project's values must never be able to take over the command they are given to.
+/// Refuses names with which any program loads other code or another program runs. Options of one
+/// language, such as `NODE_OPTIONS`, are allowed, because projects set them. The approval of an
+/// import names every key.
 pub fn check_key_name(name: &str) -> Result<()> {
     const DANGEROUS: [&str; 9] = [
         "PATH",

@@ -148,11 +148,12 @@ fn add_row(
     for (column, slot, label, kind) in known {
         push(&mut draft, Some(slot), label, kind, cell(column));
     }
-    for (index, value) in row.iter().enumerate() {
+    for (index, value) in row.iter().enumerate().take(headers.len()) {
         let used = columns.is_known(index) && (columns.kind != Some(index) || type_is_used);
         if !used {
             let label = headers.get(index).map_or("", String::as_str);
-            push(&mut draft, None, label, FieldKind::Text, value);
+            // Hidden, because nothing says what it is. It may be a recovery code.
+            push(&mut draft, None, label, FieldKind::Note, value);
         }
     }
 
