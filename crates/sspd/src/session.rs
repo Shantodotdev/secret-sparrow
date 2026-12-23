@@ -1,6 +1,6 @@
 //! One connection and the session it may hold.
 
-use crate::caller::CallerFacts;
+use crate::caller::{CallerFacts, CliCheck};
 use ssp_core::{Result, SecretText, crypto::random_bytes};
 use std::sync::{Mutex, PoisonError};
 
@@ -10,6 +10,8 @@ pub(crate) struct Connection {
     pub id: u64,
     /// Read once, at `Hello`.
     pub caller: CallerFacts,
+    /// Whether the caller is the installed `ssp`. Decided at `Hello` as well.
+    pub cli: CliCheck,
     session: Mutex<Option<Session>>,
 }
 
@@ -22,8 +24,8 @@ struct Session {
 }
 
 impl Connection {
-    pub fn new(id: u64, caller: CallerFacts) -> Self {
-        Self { id, caller, session: Mutex::new(None) }
+    pub fn new(id: u64, caller: CallerFacts, cli: CliCheck) -> Self {
+        Self { id, caller, cli, session: Mutex::new(None) }
     }
 
     /// Starts a session and gives its token. An earlier session of the connection ends.

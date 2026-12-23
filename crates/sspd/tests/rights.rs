@@ -183,6 +183,12 @@ async fn only_ssp_may_ask_for_values() {
     let refused = other.call(run("dev", &[])).await.unwrap_err();
     assert_eq!(refused.code, ErrorCode::Denied);
     assert_eq!(refused.message, "only ssp may ask for values");
+
+    // The check is made once, on connection. Later `ssp` has closed itself to the agent too.
+    agent.is_cli.store(true, Ordering::SeqCst);
+    let mut cli = agent.connect().await;
+    agent.is_cli.store(false, Ordering::SeqCst);
+    cli.held(run("dev", &[])).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

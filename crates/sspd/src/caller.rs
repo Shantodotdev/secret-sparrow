@@ -86,7 +86,7 @@ pub fn identify(pid: i32) -> CallerFacts {
 }
 
 /// Whether the caller is the installed CLI.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CliCheck {
     /// It runs the `ssp` beside this agent.
     Ours,

@@ -343,7 +343,7 @@ impl Agent {
 
     /// Checks a run and adds what the system says about its caller.
     fn read_run(&self, connection: &Connection, args: RunEnv) -> Result<RunAsk, ProtoError> {
-        if let CliCheck::NotOurs(reason) = (self.check_cli)(&connection.caller) {
+        if let CliCheck::NotOurs(reason) = connection.cli {
             return Err(error(ErrorCode::Denied, reason));
         }
         check_run(&args)?;
@@ -612,7 +612,7 @@ impl Agent {
             name: args.name,
             stage: args.stage,
             values: args.values,
-            program: match (self.check_cli)(&connection.caller) {
+            program: match connection.cli {
                 CliCheck::Ours => None,
                 CliCheck::NotOurs(_) => Some(program_name(&connection.caller)),
             },

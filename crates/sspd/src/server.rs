@@ -281,7 +281,14 @@ async fn greet(
     };
 
     let connection =
-        blocking(agent, move |agent| Connection::new(id, (agent.identify)(pid))).await.ok()?;
+        // Both now, because `ssp` closes itself to other processes as soon as it is welcomed.
+        blocking(agent, move |agent| {
+            let caller = (agent.identify)(pid);
+            let check = (agent.check_cli)(&caller);
+            Connection::new(id, caller, check)
+        })
+        .await
+        .ok()?;
     let welcome = Response::Hello(Welcome {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol: PROTOCOL_VERSION,
