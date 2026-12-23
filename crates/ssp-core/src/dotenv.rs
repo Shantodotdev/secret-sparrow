@@ -23,9 +23,9 @@ pub struct Parsed {
 /// Reads the text of a `.env` file.
 ///
 /// Understands `export`, comments, single quotes (literal), double quotes with `\n`, `\r`, `\t`,
-/// `\"`, `\\` and `\$`, quoted values over several lines and CRLF. A line it does not understand
-/// is reported in [`Parsed::skipped_lines`]. Fails when the file is over 1 MiB or holds more
-/// than 2000 keys.
+/// `\"`, `\\` and `\$`, quoted values over several lines, unquoted PEM blocks and CRLF. A line it
+/// does not understand is reported in [`Parsed::skipped_lines`], and so is a line that looks like
+/// a stray piece of base64. Fails when the file is over 1 MiB or holds more than 2000 keys.
 pub fn parse(text: &SecretText) -> Result<Parsed> {
     let text = text.expose();
     if text.len() > MAX_INPUT_LEN {
@@ -47,18 +47,27 @@ pub fn parse(text: &SecretText) -> Result<Parsed> {
             continue;
         }
 
-        let Some((key, start)) = read_key(content) else {
+        let entry = read_key(content).and_then(|(key, start)| {
+            let plain = unquoted(start);
+            if is_stray_base64(key, plain) {
+                return None;
+            }
+            let (value, after) = if plain.starts_with(PEM_BEGIN) && !plain.contains(PEM_END) {
+                read_pem(plain, after_first)?
+            } else {
+                // A quoted value may run past this line, so it is read from the rest of the file.
+                let start_offset = first.len() - start.len();
+                read_value(rest.get(start_offset..).unwrap_or_default())?
+            };
+            Some((key, value, after))
+        });
+        let Some((key, value, after)) = entry else {
             skipped_lines.push(line);
             rest = after_first;
-            continue;
-        };
-
-        // A quoted value may run past this line, so it is read from the rest of the file.
-        let start_offset = first.len() - start.len();
-        let from_value = rest.get(start_offset..).unwrap_or_default();
-        let Some((value, after)) = read_value(from_value) else {
-            skipped_lines.push(line);
-            rest = after_first;
+            // What is left of a broken PEM block must not turn into keys.
+            if content.contains(PEM_BEGIN) {
+                rest = skip_pem(rest, &mut line, &mut skipped_lines);
+            }
             continue;
         };
 
@@ -91,6 +100,81 @@ fn split_line(text: &str) -> (&str, &str) {
     let (line, rest) = text.split_once('\n').unwrap_or((text, ""));
 
     (line.strip_suffix('\r').unwrap_or(line), rest)
+}
+
+const PEM_BEGIN: &str = "-----BEGIN ";
+const PEM_END: &str = "-----END ";
+
+/// Whether a line is the padded last line of some base64 text, read as `name=`.
+fn is_stray_base64(key: &str, value: &str) -> bool {
+    matches!(value, "" | "=")
+        && key.len() > 20
+        && key.bytes().any(|c| c.is_ascii_lowercase())
+        && key.bytes().any(|c| c.is_ascii_uppercase())
+        && key.bytes().any(|c| c.is_ascii_digit())
+}
+
+fn is_pem_end(line: &str) -> bool {
+    line.starts_with(PEM_END) && line.ends_with("-----")
+}
+
+/// Whether a line can stand inside a PEM block: base64, a header such as `Proc-Type: ...`, or
+/// nothing.
+fn is_pem_body(line: &str) -> bool {
+    let base64 = line.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c));
+    // Padding ends a line. A PGP checksum starts with `=`.
+    let padded =
+        !line.trim_end_matches('=').contains('=') || (line.len() == 5 && line.starts_with('='));
+    let header = line.split_once(": ").is_some_and(|(name, _)| {
+        !name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+    });
+
+    (base64 && padded) || header
+}
+
+/// Reads an unquoted PEM block whose first line is `begin`, up to its END line. None when that
+/// line does not follow.
+fn read_pem<'a>(begin: &str, mut rest: &'a str) -> Option<(SecretText, &'a str)> {
+    // Never longer than what is read, so it is not moved while it grows.
+    let mut value = Zeroizing::new(String::with_capacity(begin.len() + rest.len()));
+    value.push_str(begin);
+    while !rest.is_empty() {
+        let (line, after) = split_line(rest);
+        let line = unquoted(line);
+        value.push('\n');
+        value.push_str(line);
+        rest = after;
+        if is_pem_end(line) {
+            return Some((SecretText::new(std::mem::take(&mut *value)), rest));
+        }
+        if !is_pem_body(line) {
+            break;
+        }
+    }
+
+    None
+}
+
+/// Passes over the rest of a PEM block that could not be read, and reports its lines.
+fn skip_pem<'a>(mut rest: &'a str, line: &mut u32, skipped: &mut Vec<u32>) -> &'a str {
+    while !rest.is_empty() {
+        let (text, after) = split_line(rest);
+        let text = unquoted(text).trim_end_matches(['"', '\'']);
+        let ends = is_pem_end(text);
+        if !ends && !is_pem_body(text) {
+            break;
+        }
+        *line += 1;
+        if !text.is_empty() {
+            skipped.push(*line);
+        }
+        rest = after;
+        if ends {
+            break;
+        }
+    }
+
+    rest
 }
 
 /// Splits a line into its key and what follows the `=`.
@@ -251,6 +335,41 @@ D="ends with a backslash\\"
         let expected = [("PATH", "1"), ("K", "new")];
 
         assert_eq!(read(text), (pairs(&expected), vec![1, 2, 3, 4]));
+    }
+
+    #[test]
+    fn an_unquoted_pem_block_is_one_value() {
+        let pem = "-----BEGIN INVENTED KEY-----\nProc-Type: 4,ENCRYPTED\n\n\
+                   aW52ZW50ZWQgYm9keSBvZiBhIGtleQ\nQ29udGVudEludmVudGVkRm9yVGVzdA=\n\
+                   -----END INVENTED KEY-----";
+        let text = format!("KEY={pem}\nNEXT=1\nbroken\n").replace('\n', "\r\n");
+
+        assert_eq!(read(&text), (pairs(&[("KEY", pem), ("NEXT", "1")]), vec![8]));
+    }
+
+    #[test]
+    fn a_broken_pem_block_makes_no_keys() {
+        let body = "aW52ZW50ZWQ\nQ29udGVudEludmVudGVkRm9yVGVzdA=\ndGVzdA==\n";
+        for head in ["K=-----BEGIN A KEY-----", "-----BEGIN A KEY-----", "K=\"-----BEGIN A-----"] {
+            let text = format!("{head}\n{body}NEXT=1\n");
+            assert_eq!(read(&text), (pairs(&[("NEXT", "1")]), vec![1, 2, 3, 4]), "{head}");
+        }
+        // The END line of a later block is not borrowed.
+        let text = "A=-----BEGIN A-----\nB=2\n-----END A-----\n";
+        assert_eq!(read(text), (pairs(&[("B", "2")]), vec![1, 3]));
+    }
+
+    #[test]
+    fn a_stray_padded_base64_line_is_not_a_key() {
+        let text = "Q29udGVudEludmVudGVkRm9yVGVzdA=\nQ29udGVudEludmVudGVkRm9yVGVzdA==\n\
+                    MY_LONG_SETTING_NAME_2=\nshortName1=\naVeryLongCamelCaseName2=set";
+        let expected = [
+            ("MY_LONG_SETTING_NAME_2", ""),
+            ("shortName1", ""),
+            ("aVeryLongCamelCaseName2", "set"),
+        ];
+
+        assert_eq!(read(text), (pairs(&expected), vec![1, 2]));
     }
 
     #[test]
