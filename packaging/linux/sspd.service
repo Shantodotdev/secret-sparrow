@@ -1,0 +1,36 @@
+# systemd user unit for the Secret Sparrow agent.
+# Packages install it to /usr/lib/systemd/user. Start it with:
+#   systemctl --user enable --now sspd.service
+[Unit]
+Description=Secret Sparrow agent
+Documentation=https://github.com/Shantodotdev/secret-sparrow
+
+[Service]
+# A package installs the binary here. An install from source copies this unit to
+# ~/.config/systemd/user and changes the line to the folder that holds sspd and ssp,
+# for example ExecStart=%h/.local/bin/sspd. Both must sit in the same folder.
+ExecStart=/usr/bin/sspd
+Restart=on-failure
+RestartSec=2
+
+# No core dumps, and new files are private, also before sspd hardens itself.
+LimitCORE=0
+UMask=0077
+
+# These limits are filters on system calls, so they work in a user unit. Do not add
+# options that need a mount or user namespace (PrivateTmp, ProtectHome, ProtectSystem,
+# PrivateDevices and the like): sspd could then no longer read /proc of its callers,
+# reach the security key or find the keyring. Programs that sspd starts inherit these
+# limits.
+NoNewPrivileges=yes
+# Unix sockets (the CLI, the app and D-Bus) and netlink (finding security keys).
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

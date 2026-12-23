@@ -27,6 +27,7 @@ zbus.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+zbus = { workspace = true, features = ["service"] }
 tempfile.workspace = true
 
 [lints]
