@@ -1,105 +1,128 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { useRef, useState, type FormEvent } from "react";
 import { useStatus } from "../../lib/agent-state";
-import { api, type Strength } from "../../lib/api";
+import { openDialog } from "../../lib/ui-state";
 import { useCommand } from "../../lib/use-command";
+import { visibleText } from "../../lib/untrusted";
 import { Button, buttonClass } from "../button";
 import { Field } from "../field";
 import { PasswordInput } from "../input";
-import { StrengthMeter } from "../strength-meter";
 import { GateFrame } from "./gate-frame";
+import { isAcceptable, NewPasswordFields } from "./new-password";
+import { useFormError } from "./use-form-error";
 
-const MIN_SCORE = 3;
+const STEPS = ["welcome", "password", "kit", "pin", "import"] as const;
+type Step = (typeof STEPS)[number];
 
-/** How strong the password is, asked from the agent as it is typed. */
-function useStrength(password: string): Strength | null {
-  const [strength, setStrength] = useState<Strength | null>(null);
-
-  useEffect(() => {
-    if (!password) return setStrength(null);
-    let current = true;
-    const timer = window.setTimeout(() => {
-      api.call("strength", { password }).then(
-        (answer) => current && setStrength(answer),
-        () => current && setStrength(null),
-      );
-    }, 150);
-
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [password]);
-
-  return strength;
-}
-
-function CreateVault() {
-  const [password, setPassword] = useState("");
-  const [repeat, setRepeat] = useState("");
-  const strength = useStrength(password);
-  const create = useCommand("create_vault");
-  const strong = (strength?.score ?? 0) >= MIN_SCORE;
-  const differ = repeat !== "" && repeat !== password;
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (strong && repeat === password) void create.run({ password });
-  };
+/** Quiet marks for how far the first run is. */
+function Progress({ step }: { step: Step }) {
+  const current = STEPS.indexOf(step);
 
   return (
-    <GateFrame title="Create your vault">
-      <form onSubmit={submit} className="flex flex-col">
-        <Field label="Master password">
-          <PasswordInput
-            autoFocus
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </Field>
-        <div className="-mt-3 mb-4">
-          <StrengthMeter score={strength?.score ?? null} />
-          <p className="mt-1.5 min-h-8 text-xs text-muted">{strength?.advice}</p>
-        </div>
-        <Field label="Repeat password" error={differ ? "The passwords differ." : null}>
-          <PasswordInput value={repeat} onChange={(event) => setRepeat(event.target.value)} />
-        </Field>
-        <Button
-          type="submit"
-          variant="primary"
-          busy={create.busy}
-          disabled={!strong || repeat !== password}
-        >
-          Create vault
-        </Button>
-      </form>
-      <Link to="/restore" className={`${buttonClass("ghost", "sm")} mt-2 self-center text-muted!`}>
-        Restore a backup
+    <div
+      role="progressbar"
+      aria-label="Setup"
+      aria-valuemin={1}
+      aria-valuemax={STEPS.length}
+      aria-valuenow={current + 1}
+      className="flex gap-1.5"
+    >
+      {STEPS.map((name, index) => (
+        <span
+          key={name}
+          className={`h-1 w-6 rounded-full ${index <= current ? "bg-focus" : "bg-selected"}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Welcome({ onStart }: { onStart: () => void }) {
+  return (
+    <GateFrame title="Secret Sparrow" top={<Progress step="welcome" />}>
+      <p className="mb-6 text-center text-soft">
+        Passwords and project secrets, encrypted on this computer.
+      </p>
+      <Button variant="primary" autoFocus onClick={onStart}>
+        Create a vault
+      </Button>
+      <Link to="/restore" className={`${buttonClass("secondary")} mt-2.5`}>
+        Restore from a backup
       </Link>
     </GateFrame>
   );
 }
 
-function RecoveryKit() {
-  const navigate = useNavigate();
-  const [saved, setSaved] = useState<string | null>(null);
-  const pick = useCommand("pick_kit_path");
-  const save = useCommand("save_recovery_kit");
+function MasterPassword({ onCreated }: { onCreated: (password: string) => void }) {
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const create = useCommand("create_vault");
+  const acceptable = isAcceptable(password, repeat);
 
-  const saveKit = async () => {
-    const path = await pick.run({});
-    if (path && (await save.run({ path, password: null }))) setSaved(path);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (acceptable && (await create.run({ password }))) onCreated(password);
   };
 
   return (
-    <GateFrame title="Save your recovery kit">
-      <p className="mb-2 text-center text-soft">
-        It is the only way back if you lose this computer.
+    <GateFrame title="Master password" logo={false} top={<Progress step="password" />}>
+      <form onSubmit={submit} className="flex flex-col">
+        <NewPasswordFields
+          label="Master password"
+          password={password}
+          repeat={repeat}
+          onPassword={setPassword}
+          onRepeat={setRepeat}
+          autoFocus
+        />
+        <p className="mb-3 text-center text-sm text-yellow">
+          Nobody can reset it. If you forget it, your data is gone.
+        </p>
+        <Button type="submit" variant="primary" busy={create.busy} disabled={!acceptable}>
+          Create vault
+        </Button>
+      </form>
+    </GateFrame>
+  );
+}
+
+function RecoveryKit({ password, onDone }: { password: string; onDone: () => void }) {
+  const [saved, setSaved] = useState<string | null>(null);
+  const pick = useCommand("pick_kit_path");
+  // The agent asks for the password again when the vault was made more than 10 minutes ago.
+  const needsPassword = useRef(false);
+  const save = useCommand("save_recovery_kit", {
+    onError: (error) => {
+      needsPassword.current = error.code === "needs_password" || error.code === "needs_proof";
+      return needsPassword.current;
+    },
+  });
+
+  const saveKit = async () => {
+    const path = await pick.run({});
+    if (!path) return;
+
+    needsPassword.current = false;
+    let done = await save.run({ path, password: null });
+    if (!done && needsPassword.current) done = await save.run({ path, password });
+    if (done) setSaved(path);
+  };
+
+  return (
+    <GateFrame title="Save your recovery kit" top={<Progress step="kit" />}>
+      <p className="text-center text-soft">Print it and keep it away from this computer.</p>
+      <p className="mb-4 text-center text-soft">
+        Without it and your master password, your data is gone.
       </p>
-      <p className="mb-5 min-h-10 text-center text-xs break-all text-muted">{saved}</p>
+      <p
+        className="mb-3 line-clamp-2 min-h-8 text-center text-xs break-all text-muted"
+        title={saved ?? undefined}
+      >
+        {saved && `Saved to ${visibleText(saved)}`}
+      </p>
       {saved ? (
-        <Button variant="primary" autoFocus onClick={() => void navigate({ to: "/" })}>
-          Open vault
+        <Button variant="primary" autoFocus onClick={onDone}>
+          Continue
         </Button>
       ) : (
         <Button
@@ -112,11 +135,117 @@ function RecoveryKit() {
           Save recovery kit
         </Button>
       )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className={`mt-2 self-center text-muted! ${saved ? "invisible" : ""}`}
+        onClick={onDone}
+      >
+        I'll do it later
+      </Button>
     </GateFrame>
   );
 }
 
-/** The first run: make a vault, then save the recovery kit. */
+function QuickPin({ password, onDone }: { password: string; onDone: () => void }) {
+  const [pin, setPin] = useState("");
+  const form = useFormError();
+  const set = useCommand("set_pin", { onDone, onError: form.onError });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (pin.length >= 4) void set.run({ password, pin });
+  };
+
+  return (
+    <GateFrame title="Add a PIN" top={<Progress step="pin" />}>
+      <p className="mb-4 text-center text-soft">
+        A quick unlock for the day, after your master password.
+      </p>
+      <form onSubmit={submit} className="flex flex-col">
+        <Field label="PIN" error={form.error}>
+          <PasswordInput
+            autoFocus
+            inputMode="numeric"
+            value={pin}
+            onChange={(event) => {
+              setPin(event.target.value);
+              form.clear();
+            }}
+          />
+        </Field>
+        <Button type="submit" variant="primary" busy={set.busy} disabled={pin.length < 4}>
+          Set PIN
+        </Button>
+      </form>
+      <Button variant="ghost" size="sm" className="mt-2 self-center text-muted!" onClick={onDone}>
+        Skip
+      </Button>
+    </GateFrame>
+  );
+}
+
+function Finish() {
+  const navigate = useNavigate();
+
+  const addProject = async () => {
+    await navigate({ to: "/" });
+    openDialog("new-project");
+  };
+
+  return (
+    <GateFrame title="Bring your secrets" top={<Progress step="import" />}>
+      <Button icon="upload" onClick={() => void navigate({ to: "/settings/transfer" })}>
+        Import from 1Password or CSV
+      </Button>
+      <Button icon="env" className="mt-2.5" onClick={() => void addProject()}>
+        Add an env project
+      </Button>
+      <Button
+        variant="primary"
+        autoFocus
+        className="mt-6"
+        onClick={() => void navigate({ to: "/" })}
+      >
+        Open vault
+      </Button>
+    </GateFrame>
+  );
+}
+
+function Flow() {
+  const [step, setStep] = useState<Step>("welcome");
+  // Held only until the PIN step is over, because setting a PIN needs it.
+  const password = useRef("");
+
+  const leavePin = () => {
+    password.current = "";
+    setStep("import");
+  };
+
+  if (step === "welcome") return <Welcome onStart={() => setStep("password")} />;
+  if (step === "password") {
+    return (
+      <MasterPassword
+        onCreated={(chosen) => {
+          password.current = chosen;
+          setStep("kit");
+        }}
+      />
+    );
+  }
+  if (step === "kit") {
+    return <RecoveryKit password={password.current} onDone={() => setStep("pin")} />;
+  }
+  if (step === "pin") return <QuickPin password={password.current} onDone={leavePin} />;
+
+  return <Finish />;
+}
+
+/** The first run. Only a start without a vault gets it; anyone else goes home. */
 export function Onboarding() {
-  return useStatus().vault === "missing" ? <CreateVault /> : <RecoveryKit />;
+  const { vault } = useStatus();
+  const [firstRun] = useState(vault === "missing");
+
+  return firstRun ? <Flow /> : <Navigate to="/" replace />;
 }

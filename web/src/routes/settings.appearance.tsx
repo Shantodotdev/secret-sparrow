@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SkeletonPanel } from "../components/skeleton";
+import { AppSettings } from "../components/settings/app";
 
 export const Route = createFileRoute("/settings/appearance")({
-  component: () => <SkeletonPanel rows={4} />,
+  component: AppSettings,
   staticData: { section: "settings" },
 });

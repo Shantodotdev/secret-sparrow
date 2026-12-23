@@ -68,6 +68,8 @@ const vault: MockVault = SCENARIOS[scenario]();
 const watchers = new Set<(state: AgentState) => void>();
 let rollbackPending = scenario === "rollback";
 let wrongPins = 0;
+let masterPassword = MOCK_PASSWORD;
+let drillDue = scenario === "normal";
 
 const status: Status = {
   version: "0.1.0",
@@ -132,7 +134,7 @@ function open(how: string) {
 }
 
 function checkPassword(password: string) {
-  if (password !== MOCK_PASSWORD) fail("wrong_credentials", "The master password is wrong.");
+  if (password !== masterPassword) fail("wrong_credentials", "The master password is wrong.");
 }
 
 function checkProof(proof: Proof | null) {
@@ -233,7 +235,8 @@ let hook = false;
 const hookStatus = () => ({ installed: hook, settings_path: "/home/demo/.claude/settings.json" });
 
 const handlers: Handlers = {
-  create_vault: () => {
+  create_vault: ({ password }) => {
+    masterPassword = password;
     record("settings_changed", "Vault created");
     return open("Master password");
   },
@@ -269,8 +272,9 @@ const handlers: Handlers = {
   },
   status: () => ({ ...status, waiting: vault.approvals.length }),
 
-  change_password: ({ current }) => {
+  change_password: ({ current, new: password }) => {
     checkPassword(current);
+    masterPassword = password;
     return {};
   },
   set_pin: ({ password, pin }) => {
@@ -300,7 +304,11 @@ const handlers: Handlers = {
     if (password !== null) checkPassword(password);
     return {};
   },
-  drill_done: () => ({}),
+  drill_done: () => {
+    drillDue = false;
+    changed();
+    return {};
+  },
 
   overview: () => {
     const passwords = status.personal_open ? report() : null;
@@ -311,7 +319,7 @@ const handlers: Handlers = {
       weak_passwords: passwords?.weak.length ?? null,
       reused_passwords: passwords?.reused.reduce((total, group) => total + group.length, 0) ?? null,
       last_backup_at: vault.lastBackupAt,
-      drill_due: scenario === "normal",
+      drill_due: drillDue,
       has_pin: vault.hasPin,
       has_security_key: vault.hasSecurityKey,
       secret_key_place: "keyring",
