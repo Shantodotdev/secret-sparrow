@@ -1,0 +1,32 @@
+[package]
+name = "ssp"
+description = "The command line of Secret Sparrow: runs programs with a project's env values"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+aho-corasick.workspace = true
+base64.workspace = true
+clap.workspace = true
+nix.workspace = true
+percent-encoding.workspace = true
+portable-pty.workspace = true
+secmem-proc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+signal-hook.workspace = true
+ssp-core.workspace = true
+ssp-proto.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true

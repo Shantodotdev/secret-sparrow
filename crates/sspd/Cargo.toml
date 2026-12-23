@@ -1,0 +1,33 @@
+[package]
+name = "sspd"
+description = "The background agent of Secret Sparrow, which holds the unlocked keys"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ctap-hid-fido2.workspace = true
+dbus-secret-service-keyring-store.workspace = true
+keyring-core.workspace = true
+nix.workspace = true
+secmem-proc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ssp-core.workspace = true
+ssp-proto.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zbus.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
