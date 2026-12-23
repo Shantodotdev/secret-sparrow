@@ -4,6 +4,7 @@ node_modules/
 # Build output
 target/
 dist/
+dist-mock/
 .tanstack/
 *.tsbuildinfo
 desktop/src-tauri/gen/
@@ -15,6 +16,7 @@ desktop/src-tauri/gen/
 !.env.example
 *.pem
 *.key
+!crates/ssp-core/tests/vectors/*
 *.1pux
 *.kdbx
 
