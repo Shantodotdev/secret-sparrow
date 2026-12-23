@@ -2,6 +2,7 @@
 
 pub mod caller;
 pub mod clock;
+pub mod content;
 pub mod harden;
 pub mod keystore;
 pub mod open;

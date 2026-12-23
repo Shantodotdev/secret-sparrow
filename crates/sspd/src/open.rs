@@ -10,6 +10,7 @@ use ssp_core::{
     vault::{EnvKeys, LockedVault, PersonalKeys, Vault, VaultKey},
 };
 use ssp_proto::{ErrorCode, ProtoError};
+use std::{collections::HashMap, sync::Mutex};
 
 /// An unlocked vault. Dropping it wipes every key.
 pub struct OpenVault {
@@ -19,7 +20,13 @@ pub struct OpenVault {
     /// None while personal items are locked. No request from a plain connection ever gets it.
     personal: Option<PersonalKeys>,
     record: DeviceRecord,
+    /// Password estimates, by a keyed digest of what was estimated. They take about a millisecond
+    /// each, which adds up, and are forgotten when personal items lock.
+    estimates: Mutex<Estimates>,
 }
+
+/// Known password estimates.
+pub type Estimates = HashMap<[u8; 32], ssp_proto::types::Strength>;
 
 impl OpenVault {
     /// Creates the vault of this device. Fails when one exists.
@@ -63,8 +70,7 @@ impl OpenVault {
         if trusted {
             let personal = vault.personal_keys(&key)?;
             let quick = QuickUnlock::start(&key, vault.id(), &env, &record)?;
-            let mut open =
-                Self { store: store.clone(), vault, env, personal: Some(personal), record };
+            let mut open = Self::assemble(store, vault, env, personal, record);
             open.remember_version()?;
             return Ok((open, quick));
         }
@@ -80,9 +86,26 @@ impl OpenVault {
         let env = vault.env_keys(key)?;
         let record =
             check_record(store, &vault, &env).map_err(|(e, _)| UnlockError::NotTheLatest(e))?;
-        let personal = Some(vault.personal_keys(key)?);
+        let personal = vault.personal_keys(key)?;
 
-        Ok(Self { store: store.clone(), vault, env, personal, record })
+        Ok(Self::assemble(store, vault, env, personal, record))
+    }
+
+    fn assemble(
+        store: &Store,
+        vault: Vault,
+        env: EnvKeys,
+        personal: PersonalKeys,
+        record: DeviceRecord,
+    ) -> Self {
+        Self {
+            store: store.clone(),
+            vault,
+            env,
+            personal: Some(personal),
+            record,
+            estimates: Mutex::default(),
+        }
     }
 
     /// Puts a backup in place of the current vault, on this or a new device.
@@ -124,7 +147,7 @@ impl OpenVault {
     ) -> Result<(Self, QuickUnlock)> {
         let (env, personal) = (vault.env_keys(key)?, vault.personal_keys(key)?);
         let quick = QuickUnlock::start(key, vault.id(), &env, &record)?;
-        let mut open = Self { store: store.clone(), vault, env, personal: Some(personal), record };
+        let mut open = Self::assemble(store, vault, env, personal, record);
         open.change(|_| Ok(()))?;
 
         Ok((open, quick))
@@ -155,6 +178,12 @@ impl OpenVault {
     /// Wipes the keys of the `personal` half.
     pub fn lock_personal(&mut self) {
         self.personal = None;
+        self.estimates = Mutex::default();
+    }
+
+    /// The password estimates made since personal items were opened.
+    pub const fn estimates(&self) -> &Mutex<Estimates> {
+        &self.estimates
     }
 
     /// The folder with the vault.
@@ -230,9 +259,9 @@ pub struct Draft<'a> {
     personal: Option<&'a PersonalKeys>,
 }
 
-impl Draft<'_> {
+impl<'a> Draft<'a> {
     /// The keys of the `personal` half, or an error that asks for an unlock.
-    pub fn personal(&self) -> std::result::Result<&PersonalKeys, ProtoError> {
+    pub fn personal(&self) -> std::result::Result<&'a PersonalKeys, ProtoError> {
         self.personal
             .ok_or_else(|| ProtoError::new(ErrorCode::PersonalLocked, "personal items are locked"))
     }
