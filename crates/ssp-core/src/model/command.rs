@@ -16,43 +16,89 @@ pub enum CommandScope {
 
 /// Programs that run whatever their arguments say, so approving their first argument would
 /// approve anything.
-const RUNS_ANYTHING: [&str; 31] = [
-    "sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh", "busybox", "env", "sudo", "doas",
-    "su", "nohup", "setsid", "timeout", "time", "nice", "ionice", "stdbuf", "xargs", "watch",
-    "script", "strace", "ltrace", "gdb", "eval", "ssh", "find", "parallel", "awk",
+const RUNS_ANYTHING: [&str; 53] = [
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "csh",
+    "tcsh",
+    "busybox",
+    "env",
+    "sudo",
+    "doas",
+    "su",
+    "nohup",
+    "setsid",
+    "timeout",
+    "time",
+    "nice",
+    "ionice",
+    "stdbuf",
+    "xargs",
+    "watch",
+    "script",
+    "strace",
+    "ltrace",
+    "gdb",
+    "eval",
+    "ssh",
+    "find",
+    "parallel",
+    "awk",
+    "flock",
+    "unbuffer",
+    "taskset",
+    "chrt",
+    "direnv",
+    "xvfb-run",
+    "dbus-run-session",
+    "valgrind",
+    "systemd-run",
+    "unshare",
+    "nsenter",
+    "chroot",
+    "setpriv",
+    "runuser",
+    "prlimit",
+    "numactl",
+    "perf",
+    "entr",
+    "watchexec",
+    "tmux",
+    "screen",
+    "socat",
 ];
 
 /// First arguments that only mean something together with the next one, as in `bun run dev`.
 const TAKES_A_NAME: [&str; 8] = ["run", "exec", "x", "dlx", "compose", "tool", "task", "script"];
 
+/// Programs whose first argument is a program to run.
+const RUNNERS: [&str; 5] = ["npx", "bunx", "pnpx", "uvx", "pipx"];
+
+/// Programs that run the script named next, so a scope without that name covers any script.
+const INTERPRETERS: [&str; 10] =
+    ["node", "bun", "deno", "tsx", "ts-node", "ruby", "perl", "php", "uv", "java"];
+
+/// Programs that run a command in a container, which follows the container's name.
+const CONTAINERS: [&str; 6] =
+    ["docker", "docker-compose", "podman", "podman-compose", "nerdctl", "kubectl"];
+
 impl CommandScope {
     /// The widest scope a saved rule may give this command.
     ///
     /// Normally that is the program and its first argument, such as `bun dev`. With `run` and
-    /// similar words it takes in the script's name too. A shell, a wrapper such as `env`, a
-    /// command without arguments, and one whose first arguments are options (`node -e …`) are
-    /// covered exactly as they are and nothing else.
+    /// similar words it takes in the script's name too, and what follows an interpreter that is
+    /// run that way. A shell, a wrapper such as `env`, a command in a container, a command
+    /// without arguments, and one whose first arguments are options (`node -e …`) are covered
+    /// exactly as they are and nothing else.
     pub fn of(argv: &[String]) -> Self {
-        let exact = || Self::Exactly(argv.to_vec());
-        let program = argv.first().map_or("", |path| path.rsplit('/').next().unwrap_or(path));
-        let plain = |index: usize| {
-            argv.get(index).filter(|word| !word.is_empty() && !word.starts_with('-'))
-        };
-
-        let Some(first) = plain(1) else { return exact() };
-        if RUNS_ANYTHING.contains(&program) {
-            return exact();
+        match scope_words(argv, 0) {
+            Some(words) => Self::StartsWith(argv.iter().take(words).cloned().collect()),
+            None => Self::Exactly(argv.to_vec()),
         }
-        let words = if TAKES_A_NAME.contains(&first.as_str()) {
-            if plain(2).is_none() {
-                return exact();
-            }
-            3
-        } else {
-            2
-        };
-
-        Self::StartsWith(argv.iter().take(words).cloned().collect())
     }
 
     /// Whether the scope covers this command.
@@ -83,6 +129,40 @@ impl CommandScope {
     }
 }
 
+/// How many words name what the program at `start` does. None when only the whole command does.
+fn scope_words(argv: &[String], start: usize) -> Option<usize> {
+    let plain = |index: usize| {
+        argv.get(index)
+            .map(String::as_str)
+            .filter(|word| !word.is_empty() && !word.starts_with('-'))
+    };
+    let program = base_name(argv.get(start)?);
+    let mut at = start + 1;
+    let mut word = plain(at)?;
+    if RUNS_ANYTHING.contains(&program) {
+        return None;
+    }
+
+    let mut names_a_program = RUNNERS.contains(&program);
+    while TAKES_A_NAME.contains(&word) {
+        if CONTAINERS.contains(&program) && word != "compose" {
+            return None;
+        }
+        at += 1;
+        word = plain(at)?;
+        names_a_program = true;
+    }
+
+    let name = base_name(word);
+    let runs_more =
+        RUNS_ANYTHING.contains(&name) || INTERPRETERS.contains(&name) || name.starts_with("python");
+    if names_a_program && runs_more { scope_words(argv, at) } else { Some(at + 1) }
+}
+
+fn base_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,6 +190,26 @@ mod tests {
         assert!(!covered("/bin/bun run dev", "/bin/bun run print-env"));
         assert!(!covered("/bin/bun run", "/bin/bun run anything"));
         assert!(!covered("/bin/bun run --silent dev", "/bin/bun run --silent other"));
+    }
+
+    #[test]
+    fn a_program_that_is_run_by_another_is_named_with_its_script() {
+        for (approved, asked) in [
+            ("/bin/uv tool run black", "/bin/uv tool run other"),
+            ("/bin/uv run python app.py", "/bin/uv run python print_env.py"),
+            ("/bin/uv run python3.12 app.py", "/bin/uv run python3.12 -c x"),
+            ("/bin/npx tsx app.ts", "/bin/npx tsx print-env.ts"),
+            ("/bin/pnpm exec env bun", "/bin/pnpm exec env printenv"),
+            ("/bin/docker compose run web", "/bin/docker compose run web env"),
+            ("/bin/docker compose run web", "/bin/docker compose run --rm db env"),
+            ("/bin/flock /tmp/l bun dev", "/bin/flock /tmp/l printenv"),
+            ("/bin/unbuffer bun dev", "/bin/unbuffer bun print-env.js"),
+        ] {
+            assert!(covered(approved, approved), "{approved}");
+            assert!(!covered(approved, asked), "{approved} must not cover {asked}");
+        }
+        assert!(covered("/bin/uv run python app.py", "/bin/uv run python app.py --port 1"));
+        assert!(covered("/bin/docker compose up", "/bin/docker compose up -d"));
     }
 
     #[test]
