@@ -223,6 +223,24 @@
     scrollbar-color: #2a303b transparent;
   }
 
+  /* For web views that only know the older scrollbar selectors. */
+  @supports not (scrollbar-width: thin) {
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      border-radius: var(--radius-xs);
+      background: #2a303b;
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -235,6 +253,17 @@
     .spinner {
       animation-duration: 1.6s !important;
       animation-iteration-count: infinite !important;
+    }
+  }
+}
+
+/* Scrolls without showing a bar. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+
+  @supports not (scrollbar-width: thin) {
+    &::-webkit-scrollbar {
+      display: none;
     }
   }
 }

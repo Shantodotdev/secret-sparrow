@@ -16,12 +16,12 @@ function Part({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Everything a decision rests on, in the order it matters. */
+/** Everything a decision rests on, in the order it matters: what runs, then what it gets. */
 export function RequestDetails({ approval }: { approval: Approval }) {
   const { kind, caller } = approval;
 
   return (
-    <div className="grid grid-cols-1 gap-3.5">
+    <div className="grid grid-cols-1 gap-3.5 [@media(max-height:560px)]:gap-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 truncate font-medium">{visibleText(approval.project_name)}</span>
         <StageLabel stage={approval.stage} protected={approval.protected} />
@@ -36,36 +36,6 @@ export function RequestDetails({ approval }: { approval: Approval }) {
           />
         </Part>
       )}
-
-      <Part label="Working folder">
-        <ScrollBox
-          label="Working folder"
-          text={visibleText(approval.folder)}
-          className="max-h-16"
-        />
-        {"run" in kind && rootPath(kind.run.root) !== approval.folder && (
-          <p className="mt-1 text-xs text-muted">
-            Part of{" "}
-            <span className="font-mono wrap-anywhere">{visibleText(rootPath(kind.run.root))}</span>
-          </p>
-        )}
-      </Part>
-
-      <Part label="Asked by">
-        <ScrollBox
-          label="Asking program"
-          text={visibleText(caller.program ?? "A program that cannot be identified")}
-          className="max-h-16"
-        />
-        <p className="mt-1 mb-1.5 text-xs text-muted">Process {caller.pid}</p>
-        {caller.command.length > 0 && (
-          <ScrollBox
-            label="Command of the asking program"
-            text={visibleCommand(caller.command)}
-            className="max-h-16"
-          />
-        )}
-      </Part>
 
       {"run" in kind ? (
         <Part label={`Keys (${kind.run.keys.length})`}>
@@ -104,6 +74,36 @@ export function RequestDetails({ approval }: { approval: Approval }) {
           <p className="text-sm text-muted">{count(kind.import.unchanged, "key")} unchanged</p>
         </>
       )}
+
+      <Part label="Working folder">
+        <ScrollBox
+          label="Working folder"
+          text={visibleText(approval.folder)}
+          className="max-h-16"
+        />
+        {"run" in kind && rootPath(kind.run.root) !== approval.folder && (
+          <p className="mt-1 text-xs text-muted">
+            Part of{" "}
+            <span className="font-mono wrap-anywhere">{visibleText(rootPath(kind.run.root))}</span>
+          </p>
+        )}
+      </Part>
+
+      <Part label="Asked by">
+        <ScrollBox
+          label="Asking program"
+          text={visibleText(caller.program ?? "A program that cannot be identified")}
+          className="max-h-16"
+        />
+        <p className="mt-1 mb-1.5 text-xs text-muted">Process {caller.pid}</p>
+        {caller.command.length > 0 && (
+          <ScrollBox
+            label="Command of the asking program"
+            text={visibleCommand(caller.command)}
+            className="max-h-16"
+          />
+        )}
+      </Part>
     </div>
   );
 }

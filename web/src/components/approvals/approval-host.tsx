@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useStatus } from "../../lib/agent-state";
 import type { Approval, ApiError, Decision, Proof } from "../../lib/api";
-import { useNow } from "../../lib/hooks";
+import { useMediaQuery, useNow } from "../../lib/hooks";
 import { modalStack } from "../../lib/modal-stack";
 import { approvalsQuery } from "../../lib/queries";
 import { useCommand } from "../../lib/use-command";
@@ -43,6 +43,10 @@ export function ApprovalHost() {
   const requested = requestedApproval.use();
   const [queue, setQueue] = useState(EMPTY_QUEUE);
   const [typed, setTyped] = useState<Typed>({ id: null, way: "pin", secret: "", problem: null });
+  // The content whose end has been in view.
+  const [seen, setSeen] = useState<string | null>(null);
+  const short = useMediaQuery("(max-height: 560px)");
+  const hint = useId();
   const denyButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -83,6 +87,8 @@ export function ApprovalHost() {
   const visible = queue.open && stack.length <= 1;
   const contentKey = visible && live ? JSON.stringify(live) : null;
   const guard = useGuard(contentKey);
+  const reviewed = contentKey !== null && seen === contentKey;
+  if (seen !== null && seen !== contentKey) setSeen(null);
 
   // Every new or changed request starts on Deny, whatever was focused before.
   useEffect(() => {
@@ -105,7 +111,7 @@ export function ApprovalHost() {
   };
 
   const allow = (decision: Exclude<Decision, "deny">) => {
-    if (!live || decide.busy || !guard.allows()) return;
+    if (!live || decide.busy || !reviewed || !guard.allows()) return;
     if (!live.protected) return void send(live, decision, null);
 
     const proof = toProof(typed.way, typed.secret);
@@ -117,7 +123,7 @@ export function ApprovalHost() {
     void send(live, decision, proof);
   };
   const deny = () => {
-    if (live && !decide.busy) void send(live, "deny", null);
+    if (live && !decide.busy && guard.allows()) void send(live, "deny", null);
   };
 
   // A held key must not answer one request after another.
@@ -129,13 +135,23 @@ export function ApprovalHost() {
     <Button
       variant={decision === "once" ? "primary" : "secondary"}
       // Not `disabled`: focus stays where it is while the buttons wait.
-      aria-disabled={!guard.armed || undefined}
+      aria-disabled={!guard.armed || !reviewed || undefined}
+      aria-describedby={reviewed ? undefined : hint}
       className="aria-disabled:opacity-50"
       busy={decide.busy}
       onClick={() => allow(decision)}
     >
       {label}
     </Button>
+  );
+
+  const explanation = (
+    <>
+      {lasting && <p className="mb-1 text-sm wrap-anywhere">{coverText(run.scope, run.root)}</p>}
+      {run && (
+        <p className="text-xs text-muted">An approved command can change what it does later.</p>
+      )}
+    </>
   );
 
   const footer = gone ? (
@@ -166,16 +182,20 @@ export function ApprovalHost() {
           The output will show real values
         </p>
       )}
-      {lasting && <p className="mb-1 text-sm wrap-anywhere">{coverText(run.scope, run.root)}</p>}
-      {run && (
-        <p className="mb-3 text-xs text-muted">
-          An approved command can change what it does later.
-        </p>
-      )}
+      {run && !short && <div className="mb-3">{explanation}</div>}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button ref={denyButton} data-autofocus className="mr-auto" onClick={deny}>
+        <Button
+          ref={denyButton}
+          data-autofocus
+          aria-disabled={!guard.armed || undefined}
+          className="aria-disabled:opacity-50"
+          onClick={deny}
+        >
           Deny
         </Button>
+        <p id={hint} className="mr-auto min-w-0 flex-1 text-xs text-yellow">
+          {!reviewed && "Scroll to see everything"}
+        </p>
         {allowButton("once", "Allow once")}
         {lasting && allowButton("eight_hours", "Allow for 8 hours")}
         {lasting && allowButton("always", "Always allow")}
@@ -190,9 +210,11 @@ export function ApprovalHost() {
       title={approvalTitle(approval)}
       size="lg"
       hideHeader
+      contentKey={contentKey}
+      onEndSeen={() => setSeen(contentKey)}
       footer={footer}
     >
-      <div className="sticky top-0 z-10 flex items-start gap-3 rounded-t-xl border-b border-line bg-panel px-5 py-3">
+      <div className="sticky top-0 z-10 flex items-start gap-3 rounded-t-xl border-b border-line bg-panel px-5 py-3 [@media(max-height:560px)]:py-1.5">
         <div className="min-w-0 flex-1">
           <p aria-hidden className="text-lg font-semibold">
             {approvalTitle(approval)}
@@ -210,7 +232,7 @@ export function ApprovalHost() {
           Decide later
         </Button>
       </div>
-      <div className="px-5 pt-3.5 pb-4">
+      <div className="px-5 pt-3.5 pb-4 [@media(max-height:560px)]:pt-2.5">
         {gone && (
           <p
             role="alert"
@@ -224,6 +246,7 @@ export function ApprovalHost() {
         )}
         {/* A new request starts at the top, with nothing scrolled. */}
         <RequestDetails key={approval.id} approval={approval} />
+        {run && !gone && short && <div className="mt-3.5">{explanation}</div>}
       </div>
     </Modal>
   );

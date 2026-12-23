@@ -3,6 +3,7 @@ import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { api, type AgentState, type Status } from "./api";
 import { PERSONAL } from "./queries";
 import { toast } from "./toast";
+import { closeDialog } from "./ui-state";
 import { closeUnlockRequest } from "./unlock-request";
 
 type Agent = { state: AgentState | null; retry: () => void };
@@ -16,6 +17,7 @@ function apply(queries: QueryClient, previous: Status | null, next: AgentState) 
   if (!status || status.vault !== "open") {
     queries.clear();
     closeUnlockRequest();
+    closeDialog();
     if (previous?.vault === "open") toast.clear();
     return;
   }

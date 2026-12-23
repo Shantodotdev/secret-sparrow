@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { api, type RuleInfo } from "../../lib/api";
 import { count, dateTime } from "../../lib/format";
+import { useFocusAfterRemoval } from "../../lib/hooks";
 import { rulesQuery } from "../../lib/queries";
 import { visibleCommand, visibleText } from "../../lib/untrusted";
 import { Badge } from "../badge";
@@ -81,6 +82,12 @@ export function RuleList() {
   const { data, error, refetch } = useQuery(rulesQuery);
   const [chosen, setChosen] = useState<RuleInfo | null>(null);
   const [open, setOpen] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const remove = useFocusAfterRemoval(data?.map((rule) => rule.id) ?? [], (index) => {
+    const buttons = list.current?.querySelectorAll("button");
+    const next = buttons?.[Math.min(index, buttons.length - 1)];
+    (next ?? document.querySelector("h1"))?.focus();
+  });
 
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />;
   if (!data) return <SkeletonPanel rows={4} />;
@@ -92,7 +99,7 @@ export function RuleList() {
           <EmptyState icon="shield-check" title="No saved rules" />
         </div>
       ) : (
-        <ul className="panel">
+        <ul ref={list} className="panel">
           {data.map((rule) => (
             <RuleRow
               key={rule.id}
@@ -111,7 +118,9 @@ export function RuleList() {
         title="Revoke this rule?"
         confirmLabel="Revoke"
         danger
-        onConfirm={() => chosen && api.call("revoke_rule", { id: chosen.id })}
+        onConfirm={() =>
+          chosen && remove(chosen.id, () => api.call("revoke_rule", { id: chosen.id }))
+        }
       >
         {chosen && (
           <span className="wrap-anywhere">

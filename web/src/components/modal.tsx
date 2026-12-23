@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { focusableIn, wrapIndex } from "../lib/focus";
-import { usePresence } from "../lib/hooks";
+import { useOverflow, usePresence } from "../lib/hooks";
 import { modalStack } from "../lib/modal-stack";
 import { Button } from "./button";
 
@@ -23,6 +23,10 @@ export type ModalProps = {
   /** Buttons at the bottom, the main one last. */
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
+  /** Names what the body shows. A new value scrolls it back to the top. */
+  contentKey?: string | null;
+  /** Called while the end of the body is in view, also when everything fits. */
+  onEndSeen?: () => void;
   children: ReactNode;
 };
 
@@ -31,7 +35,8 @@ const EXIT_MS = 180;
 
 /**
  * Keeps focus inside, closes on Esc, gives focus back on close and hides itself while a newer
- * dialog is open. Mark the control to focus first with `data-autofocus`.
+ * dialog is open. A body that does not fit can be reached with Tab and scrolled with the keys.
+ * Mark the control to focus first with `data-autofocus`.
  */
 function Surface({
   open,
@@ -40,6 +45,8 @@ function Surface({
   hideHeader,
   footer,
   size = "md",
+  contentKey,
+  onEndSeen,
   children,
   drawer,
 }: ModalProps & { drawer: boolean }) {
@@ -50,6 +57,12 @@ function Surface({
   const stack = modalStack.use();
   const covered = stack.length > 0 && stack.includes(id) && stack.at(-1) !== id;
   const [previous] = useState(() => ({ focus: null as HTMLElement | null }));
+
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [contentKey]);
+  const hidden = useOverflow(() => body.current, "y", onEndSeen);
+  const overflows = hidden.before || hidden.after;
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -79,12 +92,14 @@ function Surface({
   if (!present) return null;
 
   const keyDown = (event: KeyboardEvent) => {
+    // A dialog opened from inside this one sends its keys through here too.
+    if (!surface.current?.contains(event.target as Node)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       onClose();
     }
-    if (event.key !== "Tab" || !surface.current) return;
+    if (event.key !== "Tab") return;
 
     event.preventDefault();
     const controls = focusableIn(surface.current);
@@ -95,7 +110,7 @@ function Surface({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-20 flex bg-scrim ${covered ? "invisible" : ""} ${closing ? "pointer-events-none animate-fade-out" : "animate-fade-in"} ${drawer ? "justify-end" : "items-start justify-center px-4 pt-[min(14vh,120px)] pb-4"}`}
+      className={`fixed inset-0 z-20 flex bg-scrim ${covered ? "invisible" : ""} ${closing ? "pointer-events-none animate-fade-out" : "animate-fade-in"} ${drawer ? "justify-end" : "items-start justify-center px-4 pt-[min(14vh,120px)] pb-4 [@media(max-height:560px)]:py-3"}`}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) {
           event.preventDefault();
@@ -132,14 +147,26 @@ function Surface({
             />
           )}
         </div>
-        <div
-          ref={body}
-          className={`min-h-0 flex-1 overflow-y-auto ${hideHeader ? "" : "px-5 pt-1 pb-5"}`}
-        >
-          {children}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={body}
+            // Reachable by keyboard only when there is something to scroll to.
+            tabIndex={overflows ? 0 : undefined}
+            role={overflows ? "group" : undefined}
+            aria-label={overflows ? `${title}, details` : undefined}
+            className={`min-h-0 flex-1 overflow-y-auto -outline-offset-2! ${hideHeader ? "rounded-t-xl" : "px-5 pt-1 pb-5"}`}
+          >
+            {children}
+          </div>
+          {!drawer && hidden.after && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 bg-linear-to-t from-panel to-transparent"
+            />
+          )}
         </div>
         {footer && (
-          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3.5">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3.5 [@media(max-height:560px)]:py-2.5">
             {footer}
           </div>
         )}
