@@ -6,3 +6,6 @@ export const shellDialog = createStore<"palette" | "shortcuts" | "new-project" |
 export const openDialog = (name: "palette" | "shortcuts" | "new-project") =>
   shellDialog.set(() => name);
 export const closeDialog = () => shellDialog.set(() => null);
+
+/** Whether a form on the screen has changes that were not saved. */
+export const unsavedDraft = createStore(false);

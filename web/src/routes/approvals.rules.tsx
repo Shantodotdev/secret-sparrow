@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SkeletonPanel } from "../components/skeleton";
+import { RuleList } from "../components/approvals/rule-list";
 
 export const Route = createFileRoute("/approvals/rules")({
-  component: () => <SkeletonPanel />,
+  component: RuleList,
   staticData: { section: "approvals" },
 });

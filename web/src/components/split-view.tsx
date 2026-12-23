@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useMediaQuery } from "../lib/hooks";
+import { useSplitFits } from "../lib/hooks";
 import { Drawer } from "./modal";
 
 type SplitViewProps = {
@@ -17,7 +17,7 @@ type SplitViewProps = {
  * detail opens as a drawer. Each side scrolls on its own.
  */
 export function SplitView({ list, detail, open, onClose, label }: SplitViewProps) {
-  const wide = useMediaQuery("(min-width: 1100px)");
+  const wide = useSplitFits();
 
   return (
     <div className="flex min-h-0 flex-1 gap-3.5">

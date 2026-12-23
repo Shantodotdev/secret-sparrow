@@ -1,18 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Page } from "../components/page";
-import { PageHeader } from "../components/page-header";
-import { SkeletonPanel } from "../components/skeleton";
+import { ReportScreen } from "../components/report/report-screen";
 
 export const Route = createFileRoute("/report")({
-  component: Report,
+  component: ReportScreen,
   staticData: { section: "report" },
 });
-
-function Report() {
-  return (
-    <Page>
-      <PageHeader title="Security report" />
-      <SkeletonPanel />
-    </Page>
-  );
-}

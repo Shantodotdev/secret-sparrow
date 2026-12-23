@@ -1,18 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Page } from "../components/page";
-import { PageHeader } from "../components/page-header";
-import { SkeletonPanel } from "../components/skeleton";
+import { GeneratorScreen } from "../components/generator/generator-screen";
 
 export const Route = createFileRoute("/generator")({
-  component: Generator,
+  component: GeneratorScreen,
   staticData: { section: "generator" },
 });
-
-function Generator() {
-  return (
-    <Page>
-      <PageHeader title="Generator" />
-      <SkeletonPanel />
-    </Page>
-  );
-}

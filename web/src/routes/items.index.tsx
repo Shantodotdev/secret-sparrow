@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EmptyState } from "../components/empty-state";
 
+// The layout route draws the screen; this only gives the address.
 export const Route = createFileRoute("/items/")({
-  component: () => <EmptyState icon="key-round" title="Choose an item" />,
+  component: () => null,
   staticData: { section: "items" },
 });

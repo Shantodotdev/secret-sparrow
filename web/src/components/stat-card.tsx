@@ -1,17 +1,19 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { Bone } from "./skeleton";
 
 type StatCardProps = {
   label: string;
   /** Undefined shows a placeholder of the same size. */
-  value: string | number | undefined;
+  value: ReactNode;
   /** Colors the value, for a count that needs attention. */
   tone?: "yellow" | "red";
   to?: LinkProps["to"];
+  params?: Record<string, string>;
 };
 
 /** One number with its name. */
-export function StatCard({ label, value, tone, to }: StatCardProps) {
+export function StatCard({ label, value, tone, to, params }: StatCardProps) {
   const content = (
     <>
       <span className="block truncate text-sm font-medium text-muted">{label}</span>
@@ -25,7 +27,11 @@ export function StatCard({ label, value, tone, to }: StatCardProps) {
   const shape = "panel block min-w-0 px-4.5 py-3.5";
 
   return to ? (
-    <Link to={to} className={`${shape} transition-colors hover:border-line-hover hover:bg-hover`}>
+    <Link
+      to={to}
+      params={params as LinkProps["params"]}
+      className={`${shape} transition-colors hover:border-line-hover hover:bg-hover`}
+    >
       {content}
     </Link>
   ) : (

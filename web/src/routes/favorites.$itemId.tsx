@@ -1,11 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SkeletonFields } from "../components/skeleton";
 
+// The layout route draws the screen; this only gives the address.
 export const Route = createFileRoute("/favorites/$itemId")({
-  component: () => (
-    <div className="p-5">
-      <SkeletonFields />
-    </div>
-  ),
+  component: () => null,
   staticData: { section: "favorites" },
 });

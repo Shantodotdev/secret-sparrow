@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { unsavedDraft } from "./ui-state";
 
 /** Keeps something mounted for `exitMs` after `open` turns false, to play its exit. */
 export function usePresence(open: boolean, exitMs: number) {
@@ -24,6 +25,19 @@ export function useMediaQuery(query: string): boolean {
     },
     () => window.matchMedia(query).matches,
   );
+}
+
+/**
+ * Whether a split view has room for both sides. It holds still while a form has unsaved changes,
+ * because switching between pane and drawer would build the form again and lose them.
+ */
+export function useSplitFits(): boolean {
+  const fits = useMediaQuery("(min-width: 1100px)");
+  const holding = unsavedDraft.use();
+  const last = useRef(fits);
+  if (!holding) last.current = fits;
+
+  return last.current;
 }
 
 /** The time, updated every `ms` for as long as something asks. */

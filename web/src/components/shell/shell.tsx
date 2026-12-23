@@ -1,6 +1,4 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { useStatus } from "../../lib/agent-state";
 import { SYSTEM_PAGES, VAULT_PAGES, type Destination } from "../../lib/nav";
 import { modalStack } from "../../lib/modal-stack";
 import { useShortcut } from "../../lib/shortcut-registry";
@@ -22,21 +20,6 @@ function GoShortcut({ page }: { page: Destination }) {
     run: () => void navigate({ to: page.to }),
   });
   return null;
-}
-
-/** Opens the approval dialog each time the number of waiting requests goes up. */
-function Approvals() {
-  const { waiting } = useStatus();
-  const [seen, setSeen] = useState(0);
-  const [open, setOpen] = useState(false);
-
-  if (waiting !== seen) {
-    setSeen(waiting);
-    if (waiting > seen) setOpen(true);
-    else if (waiting === 0) setOpen(false);
-  }
-
-  return <ApprovalHost open={open} onClose={() => setOpen(false)} />;
 }
 
 /** The app once the vault is open: sidebar, screen and the dialogs every screen shares. */
@@ -80,7 +63,7 @@ export function Shell() {
       <CommandPalette open={dialog === "palette"} onClose={closeDialog} />
       <ShortcutList open={dialog === "shortcuts"} onClose={closeDialog} />
       <NewProjectDialog open={dialog === "new-project"} onClose={closeDialog} />
-      <Approvals />
+      <ApprovalHost />
       <UnlockDialog />
     </div>
   );
