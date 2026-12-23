@@ -1,0 +1,15 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/sspd", "binaries/ssp"],
+    "linux": {
+      "deb": {
+        "depends": ["libsodium23", "libudev1"],
+        "desktopTemplate": "../linux/secret-sparrow.desktop",
+        "files": {
+          "/usr/lib/systemd/user/sspd.service": "../../packaging/linux/sspd.service",
+          "/usr/lib/udev/rules.d/70-secret-sparrow-fido2.rules": "../../packaging/linux/70-secret-sparrow-fido2.rules"
+        }
+      }
+    }
+  }
+}

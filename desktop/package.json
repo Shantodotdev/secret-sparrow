@@ -4,7 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "dev": "bun --bun run tauri dev",
+    "bundle": "sh scripts/prepare-sidecars.sh && bun --bun run tauri build --config src-tauri/tauri.bundle.conf.json",
+    "icons": "sh scripts/icons.sh",
+    "test": "bun test isolation"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1"
