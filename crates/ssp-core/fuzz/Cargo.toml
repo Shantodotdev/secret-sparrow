@@ -1,0 +1,38 @@
+[package]
+name = "ssp-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+sha2 = "=0.11.3"
+ssp-core = { path = ".." }
+
+[[bin]]
+name = "parse_vault"
+path = "fuzz_targets/parse_vault.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_dotenv"
+path = "fuzz_targets/parse_dotenv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_secret_key"
+path = "fuzz_targets/parse_secret_key.rs"
+test = false
+doc = false
+bench = false
+
+# Its own workspace, because it builds with nightly.
+[workspace]

@@ -1,2 +1,16 @@
 Secret Sparrow
 Copyright 2026 KR Shanto
+
+This product includes the following third-party material.
+
+EFF Large Wordlist for Passphrases (crates/ssp-core/src/generator/wordlist.txt)
+By the Electronic Frontier Foundation, https://www.eff.org/dice
+Creative Commons Attribution license, see https://www.eff.org/copyright
+Changed: the dice numbers were removed.
+
+Inter and JetBrains Mono (bundled with the desktop app)
+SIL Open Font License 1.1
+https://github.com/rsms/inter and https://github.com/JetBrains/JetBrainsMono
+
+Lucide icons (bundled with the desktop app)
+ISC License, https://github.com/lucide-icons/lucide

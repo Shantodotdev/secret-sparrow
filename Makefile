@@ -63,6 +63,8 @@ bindings:
 	UPDATE_BINDINGS=1 cargo test --locked -p ssp-proto --features ts --test bindings
 
 fuzz:
+	mkdir -p crates/ssp-core/fuzz/corpus/parse_vault
+	cp crates/ssp-core/tests/vectors/vault-v1.ssv crates/ssp-core/fuzz/corpus/parse_vault/
 	cd crates/ssp-core/fuzz && cargo +nightly fuzz run parse_vault -- -max_total_time=60
 
 format:
