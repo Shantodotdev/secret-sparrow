@@ -14,7 +14,7 @@
     "format:check": "bun --bun prettier --check ."
   },
   "devDependencies": {
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.5.0",
     "prettier": "3.10.3",
     "prettier-plugin-tailwindcss": "0.8.1",
     "typescript": "7.1.2"
