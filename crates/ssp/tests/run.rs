@@ -225,3 +225,73 @@ fn a_missing_agent_is_started_once_and_then_explained() {
     sandbox.ssp(&["lock"]).ok();
     assert_eq!(sandbox.read("systemctl.log").lines().count(), 1);
 }
+
+#[test]
+fn a_locked_vault_leaves_missing_keys_to_the_agent_and_names_them_after() {
+    let sandbox = Sandbox::with_agent(|request| match request {
+        Request::ListKeys(_) => Err(ProtoError::new(ErrorCode::Locked, "locked")),
+        Request::RunEnv(asked) if asked.allow_missing => granted(&[("PORT", "3000")]),
+        _ => Err(ProtoError::new(ErrorCode::Invalid, "a key is missing")),
+    });
+    sandbox.write("repo/.ssp.toml", PROJECT_FILE);
+
+    let ran = sandbox.ssp(&["run", "--allow-missing", "--", "/bin/true"]);
+    assert!(ran.ok().err.contains("running without: DATABASE_URL"), "{}", ran.err);
+
+    assert_eq!(sandbox.ssp(&["run", "--", "/bin/true"]).code, Some(1));
+    // A shell never insists on every key.
+    let ran = sandbox.ssp(&["shell"]);
+    assert!(ran.ok().err.contains("running without: DATABASE_URL"), "{}", ran.err);
+}
+
+#[test]
+fn an_agent_that_goes_away_while_we_wait_is_named() {
+    let sandbox = Sandbox::with_agent(|request| match request {
+        Request::RunEnv(_) => Ok(Response::RunEnv(waiting(WaitReason::Approval))),
+        // The connection drops instead of an answer.
+        Request::RunWait(_) => panic!("the invented agent stops"),
+        _ => listing(Vec::new()),
+    });
+    sandbox.write("repo/.ssp.toml", "project = \"lantern-shop\"\n");
+
+    let ran = sandbox.ssp(&["run", "--", "/bin/true"]);
+
+    assert_eq!(ran.code, Some(1));
+    assert!(
+        ran.err.contains("The agent stopped or restarted. Run the command again."),
+        "{}",
+        ran.err
+    );
+}
+
+#[test]
+fn a_replaced_env_file_is_named_and_left_alone() {
+    let sandbox = Sandbox::with_agent(|request| match request {
+        Request::RunEnv(_) => granted(&[("TOKEN", "invented-token-9f8e7d6c")]),
+        _ => listing(Vec::new()),
+    });
+    sandbox.write("repo/.ssp.toml", "project = \"lantern-shop\"\n");
+
+    let ran =
+        sandbox.ssp(&["run", "--file", "e.env", "--", "sed", "-i", "s/invented/edited/", "e.env"]);
+
+    let warned = ran.ok().err.contains("e.env was replaced while the program ran");
+    assert!(warned, "{}", ran.err);
+    assert!(sandbox.path("repo/e.env").exists());
+}
+
+#[test]
+fn init_never_makes_production_the_default() {
+    for (stages, expected) in
+        [(vec!["prod", "test", "qa"], Some("default_stage = \"test\"")), (vec!["production"], None)]
+    {
+        let sandbox = Sandbox::new();
+        let mut args = vec!["init", "--project", "lantern-shop"];
+        stages.iter().for_each(|stage| args.extend(["--stage", stage]));
+        sandbox.ssp(&args).ok();
+
+        let file = sandbox.read("repo/.ssp.toml");
+        let default = file.lines().find(|line| line.starts_with("default_stage"));
+        assert_eq!(default, expected, "{file}");
+    }
+}

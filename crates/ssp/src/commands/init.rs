@@ -41,8 +41,9 @@ pub fn init(project: Option<String>, stages: Vec<String>) -> Result<u8, Failure>
         names.push("dev".to_owned());
     }
     let stages: BTreeMap<String, BTreeSet<String>> = names
-        .into_iter()
+        .iter()
         .filter(|stage| check_stage(stage).is_ok())
+        .cloned()
         .map(|stage| {
             let keys = known
                 .iter()
@@ -54,7 +55,7 @@ pub fn init(project: Option<String>, stages: Vec<String>) -> Result<u8, Failure>
         })
         .collect();
 
-    project::create(&path, &id, &stages)?;
+    project::create(&path, &id, &names, &stages)?;
     say(&format!("Wrote {}. Commit it with the repository.", shown(&path)));
 
     Ok(0)

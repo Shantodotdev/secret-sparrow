@@ -7,7 +7,7 @@ use crate::{
     agent::absolute_path_list,
     output::{Failure, clip, escape},
 };
-use ssp_core::model::env::{check_key_name, check_project_id, check_stage};
+use ssp_core::model::env::{check_key_name, check_project_id, check_stage, is_production};
 use ssp_proto::types::ProjectRef;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -294,17 +294,21 @@ fn parse_stages(value: &toml::Value) -> Result<BTreeMap<String, BTreeSet<String>
 }
 
 /// Writes a new project file. Fails when one is there already.
+///
+/// Without a stage `dev`, the first stage of `order` that is not production becomes the default.
 pub fn create(
     path: &Path,
     project: &str,
+    order: &[String],
     stages: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<(), Failure> {
     let mut document = DocumentMut::new();
     document.insert("project", toml_edit::value(project));
-    if let Some(first) = stages.keys().next()
+    let default = order.iter().find(|stage| !is_production(stage) && stages.contains_key(*stage));
+    if let Some(default) = default
         && !stages.contains_key("dev")
     {
-        document.insert("default_stage", toml_edit::value(first.as_str()));
+        document.insert("default_stage", toml_edit::value(default.as_str()));
     }
 
     let mut table = Table::new();
@@ -330,7 +334,8 @@ pub fn add_keys(
     names: &BTreeSet<String>,
 ) -> Result<(), Failure> {
     if fs::symlink_metadata(path).is_err() {
-        return create(path, project, &BTreeMap::from([(stage.to_owned(), names.clone())]));
+        let stages = BTreeMap::from([(stage.to_owned(), names.clone())]);
+        return create(path, project, &[stage.to_owned()], &stages);
     }
 
     let text = read(path)?;
@@ -588,12 +593,13 @@ mod tests {
         let path = folder.path().join(FILE_NAME);
         let stages = BTreeMap::from([("prod".to_owned(), names(&["A", "B", "C", "D", "E"]))]);
 
-        create(&path, "demo", &stages).unwrap();
+        create(&path, "demo", &["prod".to_owned()], &stages).unwrap();
 
         let file = load(&path).unwrap();
         assert_eq!(file.stages, stages);
-        assert_eq!(file.default_stage.as_deref(), Some("prod"));
+        // Production is never picked as the default.
+        assert_eq!(file.default_stage, None);
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o644);
-        assert!(create(&path, "other", &stages).is_err());
+        assert!(create(&path, "other", &[], &stages).is_err());
     }
 }

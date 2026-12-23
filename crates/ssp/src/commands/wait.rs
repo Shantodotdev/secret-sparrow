@@ -1,8 +1,17 @@
 //! Waiting for the user to unlock or approve.
 
-use crate::output::note;
-use ssp_proto::types::WaitReason;
+use crate::output::{Failure, note};
+use ssp_proto::{ErrorCode, ProtoError, types::WaitReason};
 use std::time::{Duration, Instant};
+
+/// The failure of a request that was waiting. A lost connection then means the agent went away
+/// with the request.
+pub fn lost(error: ProtoError) -> Failure {
+    match error.code {
+        ErrorCode::Io => Failure::new("The agent stopped or restarted. Run the command again."),
+        _ => error.into(),
+    }
+}
 
 /// Prints each reason once and keeps the polling calm.
 ///

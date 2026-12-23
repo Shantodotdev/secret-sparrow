@@ -1,7 +1,10 @@
 //! What was imported from which file, so `ssp import --clean` can delete it later. No values.
 
 use serde::{Deserialize, Serialize};
+use ssp_core::Id;
+use ssp_proto::types::MaskedKey;
 use std::{
+    collections::BTreeSet,
     env,
     fs::{self, Metadata},
     os::unix::fs::MetadataExt,
@@ -22,8 +25,32 @@ pub struct Imported {
     pub stage: String,
     /// The file as it was imported, to notice later edits.
     pub stamp: Stamp,
-    /// Whether an `ssp run` of the project has succeeded since.
+    /// Whether an `ssp run` of this stage with every key of the file has succeeded since.
     pub run_ok: bool,
+    /// What the vault held for each key of the file right after the import. Empty when that is not
+    /// known, and then the file is never deleted.
+    #[serde(default)]
+    pub keys: Vec<Proof>,
+}
+
+/// One stored key as the vault listed it. It changes when the value does.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Proof {
+    pub name: String,
+    id: Id,
+    fingerprint: Option<String>,
+    rotated_at: i64,
+}
+
+impl Proof {
+    pub fn of(key: &MaskedKey) -> Self {
+        Self {
+            name: key.name.clone(),
+            id: key.id,
+            fingerprint: key.fingerprint.clone(),
+            rotated_at: key.rotated_at,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,15 +104,48 @@ pub fn record_import(imported: Imported) -> Result<(), ssp_core::Error> {
     save(&state)
 }
 
-/// Marks a project's imports as proven by a successful run.
-pub fn record_run(project: &str) {
+/// Marks the imports of a stage as proven by a successful run that was given the keys `given`.
+/// A file counts only when the run had every one of its keys. Returns how many files this run made
+/// ready to delete.
+pub fn record_run(project: &str, stage: &str, given: &BTreeSet<String>) -> usize {
     let mut state = load();
-    let mut changed = false;
-    for file in state.files.iter_mut().filter(|file| file.project == project && !file.run_ok) {
-        file.run_ok = true;
-        changed = true;
+    let proven: Vec<usize> = state
+        .files
+        .iter()
+        .enumerate()
+        .filter(|(_, file)| {
+            !file.run_ok
+                && file.project == project
+                && file.stage == stage
+                && !file.keys.is_empty()
+                && file.keys.iter().all(|key| given.contains(&key.name))
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let deletable = proven.iter().filter(|&&index| is_current(&state.files, index)).count();
+
+    for &index in &proven {
+        if let Some(file) = state.files.get_mut(index) {
+            file.run_ok = true;
+        }
     }
-    if changed && save(&state).is_err() {
+    if !proven.is_empty() && save(&state).is_err() {
         crate::output::note("ssp: the successful run could not be recorded");
+        return 0;
     }
+
+    deletable
+}
+
+/// Whether a record still looks right without asking the vault: the file is unchanged, and no
+/// later import stored something else under one of its keys.
+fn is_current(files: &[Imported], index: usize) -> bool {
+    let Some((file, later)) = files.get(index..).and_then(<[_]>::split_first) else { return false };
+    let replaced = later
+        .iter()
+        .filter(|other| other.project == file.project && other.stage == file.stage)
+        .flat_map(|other| &other.keys)
+        .any(|new| file.keys.iter().any(|old| old.name == new.name && old != new));
+
+    !replaced && fs::symlink_metadata(&file.path).is_ok_and(|info| Stamp::of(&info) == file.stamp)
 }

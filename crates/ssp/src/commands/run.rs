@@ -1,6 +1,9 @@
 //! `ssp run` and `ssp shell`.
 
-use super::{here, list, state, wait::Waiting};
+use super::{
+    here, list, state,
+    wait::{Waiting, lost},
+};
 use crate::{
     agent,
     args::RunArgs,
@@ -104,7 +107,14 @@ fn execute(mut job: Job) -> Result<u8, Failure> {
         job.only.iter().cloned().collect()
     };
 
-    let request = RunEnv { project, stage, command, keys: keys.clone(), unmasked: job.no_mask };
+    let request = RunEnv {
+        project,
+        stage,
+        command,
+        keys,
+        allow_missing: job.allow_missing,
+        unmasked: job.no_mask,
+    };
     let (run, wanted) = agent::block_on(ask(request, &job))?;
     check_grant(&run, &wanted, job.allow_missing)?;
 
@@ -128,15 +138,21 @@ fn execute(mut job: Job) -> Result<u8, Failure> {
         note("ssp: the agent did not allow unmasked output, so values are masked");
     }
 
+    let given: BTreeSet<String> = values.iter().map(|value| value.name.clone()).collect();
     let mut vars = vec![("SSP_PROJECT".to_owned(), project.clone())];
     if job.subshell {
         vars.push(shell::shell_var(&project, &stage));
     }
-    vars.push(("SSP_STAGE".to_owned(), stage));
+    vars.push(("SSP_STAGE".to_owned(), stage.clone()));
     let plan = RunPlan { argv: job.argv, values, masked, env_file: job.file, vars };
     let code = run::run(plan).map_err(failed)?;
     if code == 0 && !job.subshell {
-        state::record_run(&project);
+        let deletable = state::record_run(&project, &stage, &given);
+        if deletable > 0 {
+            note(&format!(
+                "ssp: {deletable} imported env files are safe to delete now, run ssp import --clean"
+            ));
+        }
     }
 
     Ok(u8::try_from(code).unwrap_or(1))
@@ -165,14 +181,14 @@ async fn ask(mut request: RunEnv, job: &Job) -> Result<(GrantedRun, BTreeSet<Str
             RunReply::Granted(run) => return Ok((run, wanted)),
             RunReply::Waiting(held) => {
                 waiting.pause(held.reason).await;
-                reply = client.call(RunWait { ticket: held.ticket }).await?;
+                reply = client.call(RunWait { ticket: held.ticket }).await.map_err(lost)?;
             }
         }
     }
 }
 
 /// Finds missing keys before the user is asked to approve anything. A locked vault cannot be
-/// listed, and then [`check_grant`] finds them afterwards.
+/// listed, and then the agent leaves them out and [`check_grant`] reports them afterwards.
 async fn drop_missing(
     client: &mut Client,
     request: &mut RunEnv,

@@ -1,6 +1,11 @@
 //! `ssp import <file>`: offers an env file's values to the agent. No value is ever printed.
 
-use super::{env_file, init::default_id, state, wait::Waiting};
+use super::{
+    env_file,
+    init::default_id,
+    list, state,
+    wait::{Waiting, lost},
+};
 use crate::{
     agent,
     args::ImportArgs,
@@ -11,7 +16,7 @@ use crate::{
 use ssp_core::model::env::{check_key_name, check_project_id, check_stage, check_value};
 use ssp_proto::{
     types::ProjectRef,
-    types::{EnvImportResult, ImportReply, ImportWait, NamedValue, OfferImport},
+    types::{EnvImportResult, ImportReply, ImportWait, MaskedKey, NamedValue, OfferImport},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -42,7 +47,7 @@ pub fn import(args: ImportArgs) -> Result<u8, Failure> {
         }
     };
 
-    let (result, names, complete) = agent::block_on(async {
+    let (result, names, listed, complete) = agent::block_on(async {
         let mut client = agent::connect().await?;
         run::harden().map_err(|error| Failure::new(escape(&error.to_string())))?;
 
@@ -51,7 +56,11 @@ pub fn import(args: ImportArgs) -> Result<u8, Failure> {
         if values.is_empty() {
             return Err(Failure::new("the file has no value that can be imported"));
         }
-        let names: BTreeSet<String> = values.iter().map(|value| value.name.clone()).collect();
+        // Names with the length of their value, to recognise them in the listing.
+        let names: BTreeMap<String, usize> = values
+            .iter()
+            .map(|value| (value.name.clone(), value.value.expose().chars().count()))
+            .collect();
 
         let what = format!("import of {} keys into {}, {stage}", names.len(), escape(&name));
         let mut waiting = Waiting::new(what);
@@ -63,12 +72,20 @@ pub fn import(args: ImportArgs) -> Result<u8, Failure> {
                 ImportReply::Stored(result) => break result,
                 ImportReply::Waiting(held) => {
                     waiting.pause(held.reason).await;
-                    reply = client.call(ImportWait { ticket: held.ticket }).await?;
+                    reply = client.call(ImportWait { ticket: held.ticket }).await.map_err(lost)?;
                 }
             }
         };
 
-        Ok((result, names, complete.then_some(stamp).flatten()))
+        // Read back at once: it is what `--clean` later compares the vault with.
+        let project = Some(ProjectRef::Id(result.project.clone()));
+        let listed: Option<Vec<MaskedKey>> =
+            list(&mut client, project, Some(stage.clone())).await.ok().map(|listing| {
+                let keys = listing.into_iter().flat_map(|project| project.keys);
+                keys.filter(|key| key.stage == stage).collect()
+            });
+
+        Ok((result, names, listed, complete.then_some(stamp).flatten()))
     })?;
 
     let EnvImportResult { project, added, changed, unchanged } = result;
@@ -79,22 +96,37 @@ pub fn import(args: ImportArgs) -> Result<u8, Failure> {
         Some(file) => file.path.clone(),
         None => place.root.as_ref().unwrap_or(&place.folder).join(FILE_NAME),
     };
-    project::add_keys(&target, &project, &stage, &names)?;
+    // Only names that the vault holds. Without a listing, the agent's answer is all there is.
+    let stored: BTreeSet<String> = names
+        .keys()
+        .filter(|name| listed.as_ref().is_none_or(|keys| keys.iter().any(|key| &key.name == *name)))
+        .cloned()
+        .collect();
+    project::add_keys(&target, &project, &stage, &stored)?;
     say(&format!("Listed the key names in {}.", shown(&target)));
 
     // A file that was not imported as a whole is never offered for deletion.
     match complete {
         Some(stamp) => {
+            let keys = proofs(&names, listed.as_deref().unwrap_or_default());
+            let provable = !keys.is_empty();
+            if !provable {
+                note(
+                    "ssp: the vault could not be checked after the import, so --clean will not \
+                     delete the file",
+                );
+            }
             let record = state::Imported {
                 path: path.clone(),
                 project,
                 stage: stage.clone(),
                 stamp,
                 run_ok: false,
+                keys,
             };
             if state::record_import(record).is_err() {
                 note("ssp: the import could not be recorded, so --clean will not delete the file");
-            } else if args.delete {
+            } else if args.delete && provable {
                 say(&format!(
                     "You can delete {} now. To do it after a check, run your program once with \
                      `ssp run --stage {stage} -- <command>`, then `ssp import --clean`.",
@@ -108,6 +140,21 @@ pub fn import(args: ImportArgs) -> Result<u8, Failure> {
     }
 
     Ok(0)
+}
+
+/// The record of every imported key, or nothing when the listing does not show them all.
+fn proofs(names: &BTreeMap<String, usize>, listed: &[MaskedKey]) -> Vec<state::Proof> {
+    let proofs: Option<Vec<_>> = names
+        .iter()
+        .map(|(name, length)| {
+            listed
+                .iter()
+                .find(|key| &key.name == name && usize::try_from(key.length) == Ok(*length))
+                .map(state::Proof::of)
+        })
+        .collect();
+
+    proofs.unwrap_or_default()
 }
 
 fn reference(place: &Place, asked: Option<String>) -> Result<ProjectRef, Failure> {

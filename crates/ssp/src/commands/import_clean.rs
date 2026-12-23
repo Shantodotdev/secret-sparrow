@@ -1,13 +1,17 @@
 //! `ssp import --clean`: deletes imported env files that are proven to be in the vault.
 
-use super::{env_file, list, state};
+use super::{env_file, state};
 use crate::{
     agent,
     output::{Failure, escape, note, say},
     project::shown,
     run,
 };
-use ssp_proto::{client::Client, types::ProjectRef};
+use ssp_proto::{
+    ErrorCode,
+    client::Client,
+    types::{ListKeys, ProjectRef},
+};
 use std::{
     fs,
     io::{BufRead, IsTerminal},
@@ -77,30 +81,42 @@ async fn blocker(
     if state::Stamp::of(&info) != file.stamp {
         return Ok(Some("it changed after the import"));
     }
+    if file.keys.is_empty() {
+        return Ok(Some("what the vault held at the import is not recorded, so import it again"));
+    }
     if !file.run_ok {
-        return Ok(Some("no `ssp run` of its project has succeeded yet"));
+        return Ok(Some("no `ssp run` of its stage with all of its keys has succeeded yet"));
     }
     let Ok(parsed) = env_file::read(&file.path) else {
         return Ok(Some("it cannot be read"));
     };
 
     let project = Some(ProjectRef::Id(file.project.clone()));
-    let listing = list(client, project, Some(file.stage.clone())).await?;
-    let keys: Vec<_> = listing
+    let listing = match client.call(ListKeys { project, stage: Some(file.stage.clone()) }).await {
+        Ok(listing) => listing,
+        // Only this file's record points at something that is gone.
+        Err(error) if error.code == ErrorCode::NotFound => {
+            return Ok(Some("the vault no longer has its project or stage"));
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let keys: Vec<state::Proof> = listing
         .iter()
         .flat_map(|project| &project.keys)
         .filter(|key| key.stage == file.stage)
+        .map(state::Proof::of)
         .collect();
-    // A later line of the same name replaces the earlier one.
-    let last: std::collections::BTreeMap<_, _> =
-        parsed.values.iter().map(|(name, value)| (name, value)).collect();
-    let stored = last.iter().all(|(name, value)| {
-        keys.iter()
-            .any(|key| &&key.name == name && usize::try_from(key.length) == Ok(value.chars()))
+    // The file has not changed, so the vault holds its values when every key is still the one
+    // that was recorded right after the import.
+    let stored = parsed.values.iter().all(|(name, _)| {
+        let recorded = file.keys.iter().find(|proof| &proof.name == name);
+        recorded.is_some_and(|proof| keys.contains(proof))
     });
 
-    Ok((!stored || !parsed.skipped_lines.is_empty())
-        .then_some("the vault does not hold all of its values"))
+    Ok((!stored || !parsed.skipped_lines.is_empty()).then_some(
+        "the vault no longer holds all of its values, perhaps because another file was imported \
+         since",
+    ))
 }
 
 fn confirmed() -> Result<bool, Failure> {
