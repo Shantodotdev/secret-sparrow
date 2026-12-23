@@ -2,7 +2,7 @@
 
 use crate::{
     activity::{ActivityLog, NewActivity, Pending, RunDetail},
-    approvals::Ticket,
+    approvals::{COLLECT_MS, Ticket},
     clock,
     config::{CheckCli, Clock, Config, Identify, Timing},
     content,
@@ -71,6 +71,8 @@ pub(crate) struct State {
     env_used_at: i64,
     personal_used_at: i64,
     pub activity: Option<ActivityLog>,
+    /// The vault that was opened last.
+    pub vault: Option<Id>,
     pub pending: Pending,
     pub tickets: Vec<Ticket>,
     pub short_rules: Vec<ShortRule>,
@@ -418,6 +420,15 @@ impl Agent {
         }
     }
 
+    /// Ends every held request and forgets what was not logged yet, because another vault takes
+    /// the place of the one they were meant for. Otherwise its owner could approve the user's
+    /// waiting run, and choose the values that it gets.
+    pub fn drop_held(&self, state: &mut State) {
+        let until = self.clock.now().saturating_add(COLLECT_MS);
+        state.tickets.iter_mut().for_each(|ticket| ticket.vault_replaced(until));
+        state.pending = Pending::default();
+    }
+
     /// Wipes every key, session, 8 hour rule and held approval.
     pub fn lock_all(&self, why: &str) {
         // Not `state()`, which may itself lock.
@@ -451,6 +462,11 @@ impl Agent {
         quick: Option<QuickUnlock>,
     ) -> Result<(), ProtoError> {
         state.settings = open.settings()?;
+        let id = open.vault().id();
+        if state.vault.is_some_and(|known| known != id) {
+            self.drop_held(state);
+        }
+        state.vault = Some(id);
         let mut log = ActivityLog::load(&open);
         log.add_pending(&open, &mut state.pending);
         state.activity = Some(log);

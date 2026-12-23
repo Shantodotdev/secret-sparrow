@@ -702,6 +702,22 @@ fn a_duplicate_hands_over_its_tags_star_and_old_passwords() {
     assert!(!merge(&mut item, &twin));
 }
 
+/// Comparing every pair would take minutes here, and nothing could lock the vault meanwhile.
+#[test]
+fn many_items_with_one_title_do_not_hold_up_the_agent() {
+    let mut vault = fixture();
+    let rows: String = (0..20_000).map(|number| format!("Same,demo,invented-{number}\n")).collect();
+    let path = vault.file("many.csv", &format!("Title,Username,Password\n{rows}"));
+
+    let start = std::time::Instant::now();
+    let Response::PreviewItemImport(preview) = vault.run(PreviewItemImport { path }).response
+    else {
+        unreachable!()
+    };
+    assert_eq!((preview.logins, preview.duplicates), (20_000, 0));
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}
+
 /// `cargo test --release -p sspd -- --ignored --nocapture speed`
 #[test]
 #[ignore = "a measurement, not a check"]

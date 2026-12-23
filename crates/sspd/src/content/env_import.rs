@@ -107,6 +107,8 @@ pub fn compare_values(
         changed,
         unchanged: plan.unchanged,
         new_project: data.project(project_id).is_err(),
+        origin: None,
+        program: None,
     })
 }
 

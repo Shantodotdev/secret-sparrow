@@ -5,6 +5,7 @@
 mod common;
 
 use common::*;
+use ssp_core::recovery::SecretKey;
 use ssp_proto::{ErrorCode, types::*};
 use sspd::session_events::SessionEvent;
 use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
@@ -294,4 +295,48 @@ async fn a_backup_restores_onto_a_clean_device_with_the_kit_and_password() {
         .find(|entry| entry.file_name().to_string_lossy().starts_with("vault.ssv.replaced-"))
         .unwrap();
     assert_eq!(fs::read(kept.path()).unwrap(), b"not a vault");
+}
+
+/// A hostile program brings its own vault, with the same project, its own values and a key and
+/// password that it knows. Restoring it while the vault is locked is allowed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_brought_vault_cannot_answer_what_waits_for_the_users_vault() {
+    let (agent, hostile) = (Agent::seeded().await, Agent::seeded().await);
+    let folder = Some(hostile.path("backups"));
+    let backup = hostile.app().await.call(BackUpNow { folder }).await.unwrap();
+    let (id, key) =
+        hostile.keys.0.lock().unwrap().iter().next().map(|(i, k)| (*i, k.clone())).unwrap();
+    let restore =
+        RestoreBackup { path: backup.path, secret_key: key.to_text(), password: PASSWORD.into() };
+
+    let mut cli = agent.connect().await;
+    let waiting = cli.held(run("dev", &[])).await;
+    let mut attacker = agent.connect().await;
+    for _ in 0..3 {
+        assert_eq!(attacker.call(wrong()).await.unwrap_err().code, ErrorCode::WrongCredentials);
+    }
+
+    // A key that is already kept for a vault is never replaced.
+    let kept = SecretKey::random().unwrap();
+    agent.keys.0.lock().unwrap().insert(id, kept.clone());
+    let refused = attacker.call(restore.clone()).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert_eq!(agent.keys.0.lock().unwrap()[&id].expose(), kept.expose());
+    agent.keys.0.lock().unwrap().remove(&id);
+
+    // Its right password does not end the count of wrong ones.
+    for _ in 0..2 {
+        assert_eq!(attacker.call(wrong()).await.unwrap_err().code, ErrorCode::WrongCredentials);
+    }
+    let slowed = attacker.call(restore.clone()).await.unwrap_err();
+    assert_eq!(slowed.code, ErrorCode::TooManyAttempts);
+    agent.clock.advance(Duration::from_secs(31));
+
+    let session = attacker.call(restore).await.unwrap();
+    attacker.token = Some(session.token);
+    assert!(attacker.call(ListApprovals {}).await.unwrap().is_empty());
+    let ended = cli.call(RunWait { ticket: waiting.ticket }).await.unwrap_err();
+    assert_eq!(ended.code, ErrorCode::Conflict);
+    let known = attacker.call(ListActivity { before: None, limit: 200 }).await.unwrap();
+    assert!(known.iter().all(|entry| entry.event != ActivityEvent::UnlockFailed));
 }

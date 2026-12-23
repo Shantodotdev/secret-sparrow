@@ -78,7 +78,23 @@ export function RequestDetails({ approval }: { approval: Approval }) {
         </Part>
       ) : (
         <>
-          {kind.import.new_project && <p className="text-yellow">This adds a new project</p>}
+          {kind.import.program && (
+            <p className="text-yellow">
+              Asked by another program, not by ssp:{" "}
+              <code className="break-all">{kind.import.program}</code>
+            </p>
+          )}
+          {kind.import.new_project && (
+            <p className="text-yellow">
+              This adds a new project
+              {kind.import.origin && (
+                <>
+                  {" "}
+                  for every checkout of <code className="break-all">{kind.import.origin}</code>
+                </>
+              )}
+            </p>
+          )}
           <Part label={`New (${kind.import.added.length})`}>
             <KeyChips names={kind.import.added} />
           </Part>

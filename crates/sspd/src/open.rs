@@ -12,6 +12,9 @@ use ssp_core::{
 use ssp_proto::{ErrorCode, ProtoError};
 use std::{collections::HashMap, sync::Mutex};
 
+/// The highest version number taken from a device record that is not authentic.
+const MAX_UNVERIFIED_COUNTER: u64 = 1 << 48;
+
 /// An unlocked vault. Dropping it wipes every key.
 pub struct OpenVault {
     store: Store,
@@ -158,11 +161,12 @@ impl OpenVault {
             && previous.vault_id == vault.id()
         {
             // An authentic record of this device keeps its PIN and security key. From any other
-            // one only the counter is used, which can do no more than raise the next version.
+            // one only the counter is used, which can do no more than raise the next version. The
+            // limit keeps a changed record from using up all versions there are.
             if previous.verify(&env).is_ok() {
                 record = previous;
             } else {
-                record.counter = previous.counter;
+                record.counter = previous.counter.min(MAX_UNVERIFIED_COUNTER);
             }
         }
         record.last_drill_at = Some(clock::wall_ms());
@@ -244,6 +248,11 @@ impl OpenVault {
         self.remember_version()?;
 
         Ok(result)
+    }
+
+    /// The vault as a file of its own, for a backup.
+    pub fn sealed_copy(&self, at: i64) -> Result<Vec<u8>> {
+        self.vault.clone().to_file(&self.env, self.record.counter, at)
     }
 
     /// Changes the device record and writes it.

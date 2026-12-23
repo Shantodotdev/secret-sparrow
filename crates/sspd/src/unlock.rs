@@ -90,9 +90,20 @@ impl Agent {
     }
 
     /// Stores a secret key and reads it back, so nothing relies on a key that was lost.
+    ///
+    /// A vault keeps its secret key for life. So a different one for the same id comes from a
+    /// forged backup, and storing it would lock the user out of the real vault.
     pub(crate) fn keep_secret_key(&self, vault: &Id, key: &SecretKey) -> Result<(), ProtoError> {
         let keys = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
         let device = |message: String| error(ErrorCode::Device, message);
+        if let Ok(Some(kept)) = keys.load(vault)
+            && kept.expose() != key.expose()
+        {
+            return Err(error(
+                ErrorCode::Conflict,
+                "this device already has another secret key for this vault",
+            ));
+        }
         keys.save(vault, key).map_err(|failure| device(failure.to_string()))?;
 
         match keys.load(vault).map_err(|failure| device(failure.to_string()))? {
@@ -114,15 +125,12 @@ impl Agent {
         })
     }
 
-    /// Counts the outcome of a password check.
-    pub(crate) fn count_attempt<T>(&self, result: ssp_core::Result<T>) -> Result<T, ProtoError> {
+    /// Counts a wrong password. A right one does not end the count here, because it may belong to
+    /// a file that a hostile program brought along.
+    pub(crate) fn count_failure<T>(&self, result: ssp_core::Result<T>) -> Result<T, ProtoError> {
         let mut state = self.state();
         match result {
-            Ok(value) => {
-                state.failures = 0;
-                state.retry_after = 0;
-                Ok(value)
-            }
+            Ok(value) => Ok(value),
             Err(Error::WrongCredentials) => {
                 state.failures = state.failures.saturating_add(1);
                 if state.failures >= FREE_FAILURES {
@@ -154,7 +162,10 @@ impl Agent {
         let secret_key = self.secret_key(&locked.id())?;
 
         let result = locked.unlock(password, &secret_key).map(|(_, key)| key);
-        let key = self.count_attempt(result)?;
+        let key = self.count_failure(result)?;
+        let mut state = self.state();
+        state.failures = 0;
+        state.retry_after = 0;
 
         Ok(Verified { key, secret_key })
     }
@@ -199,6 +210,7 @@ impl Agent {
             OpenVault::create_keeping(&self.store, &args.password, &secret_key, kdf, |id| {
                 self.keep_secret_key(id, &secret_key)
             })?;
+        self.drop_held(&mut state);
         self.apply_open(&mut state, open, Some(quick))?;
 
         self.open_session(connection, &state, Some(self.clock.now()))
@@ -481,7 +493,7 @@ impl Agent {
         let _gate = self.gate();
         self.check_backoff()?;
         // Nothing is replaced, and no key is stored, unless the backup really opens.
-        self.count_attempt(backup.unlock(&args.password, &secret_key).map(drop))?;
+        self.count_failure(backup.unlock(&args.password, &secret_key).map(drop))?;
 
         // Checked again, because the vault may have been opened while the key was derived.
         self.check_may_restore(connection, token)?;
@@ -490,6 +502,7 @@ impl Agent {
         self.keep_replaced_file()?;
         self.wipe(&mut state, "restoring a backup");
         let (open, quick) = OpenVault::restore(&self.store, &backup, &args.password, &secret_key)?;
+        self.drop_held(&mut state);
         self.apply_open(&mut state, open, Some(quick))?;
         self.record(&mut state, NewActivity::new(ActivityEvent::Restored), RunDetail::default());
 
@@ -500,8 +513,9 @@ impl Agent {
     ///
     /// While it is locked anyone may who has a backup with its password and secret key. Otherwise
     /// a vault that was tampered with, or whose secret key was lost, would block its own repair.
-    /// It gives a hostile program nothing: it could overwrite the file anyway, and the file that
-    /// is replaced is kept.
+    /// It gives a hostile program nothing: it could overwrite the file anyway, the file that is
+    /// replaced is kept, and so is its secret key. Requests that were waiting for the user's own
+    /// vault end, so the restored one cannot answer them.
     fn check_may_restore(
         &self,
         connection: &Connection,

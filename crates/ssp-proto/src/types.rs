@@ -631,6 +631,10 @@ message! {
         unchanged: u32,
         /// The project does not exist yet and will be added.
         new_project: bool,
+        /// The repository a new project would belong to. Every checkout of it uses the project.
+        origin: Option<String>,
+        /// The program that asks, when it is not the `ssp` of this agent.
+        program: Option<String>,
     }
     /// See [`crate::Request::Decide`].
     struct Decide {

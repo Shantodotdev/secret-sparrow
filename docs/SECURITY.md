@@ -15,6 +15,7 @@
 - A program of the same user that takes over `ssp` itself. The agent gives values only to the `ssp` binary beside it, which stops scripts that speak the protocol. A program that attaches to `ssp` before it protects itself, loads code into it, or connects and then turns itself into `ssp`, can use a saved rule. It could also just run the approved command.
 - A same-user program that deletes the device record together with putting back an older vault. The two together look like a first start on a new device.
 - Values with something between their characters. Output masking finds plain, base64, hex, URL and JSON forms, not a value that a program colors, wraps, reverses or compresses.
+- A program of the same user that takes the place of `sspd`, by replacing its files, its socket or the vault. The app cannot tell, and would send it the master password. A backup may be restored while the vault is locked, so that a damaged vault can be repaired. The vault that it replaces is kept, a secret key that is already stored is never replaced, and whatever was waiting for an answer ends.
 - Old blocks on disk. Overwriting an imported file before deleting it is best effort on SSDs and copy-on-write file systems.
 
 State these limits plainly in the app and the docs. Never claim more than the code does.

@@ -12,7 +12,11 @@ use ssp_core::{
     },
 };
 use ssp_proto::{ProtoError, Response, types::*};
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::HashMap,
+    hash::{BuildHasher, RandomState},
+    path::PathBuf,
+};
 
 /// An import file, sorted into what is new and what is not.
 struct Sorted {
@@ -97,9 +101,12 @@ fn sort(open: &OpenVault, imported: Imported) -> Result<Sorted, ProtoError> {
         .into_iter()
         .map(|(id, item)| Slot { id: Some(id), item, changed: false })
         .collect();
-    let mut known: HashMap<(ItemKind, String), Vec<usize>> = HashMap::new();
+    // By a hash, because a file may hold very many items with the same title.
+    let hasher = RandomState::new();
+    let digest = |item: &PersonalItem| hasher.hash_one((item.kind, &item.title, content(item)));
+    let mut known: HashMap<u64, Vec<usize>> = HashMap::new();
     for (index, slot) in slots.iter().enumerate() {
-        known.entry((slot.item.kind, slot.item.title.clone())).or_default().push(index);
+        known.entry(digest(&slot.item)).or_default().push(index);
     }
 
     let mut preview = ItemImportPreview {
@@ -127,12 +134,13 @@ fn sort(open: &OpenVault, imported: Imported) -> Result<Sorted, ProtoError> {
             ItemKind::Identity => preview.identities += 1,
         }
 
-        let alike = known.entry((item.kind, item.title.clone())).or_default();
-        let same = alike
-            .iter()
-            .filter_map(|index| slots.get(*index))
-            .position(|slot| content(&slot.item) == content(&item))
-            .and_then(|position| alike.get(position).copied());
+        let alike = known.entry(digest(&item)).or_default();
+        let same = alike.iter().copied().find(|index| {
+            slots.get(*index).is_some_and(|Slot { item: other, .. }| {
+                (other.kind, &other.title) == (item.kind, &item.title)
+                    && content(other) == content(&item)
+            })
+        });
         match same.and_then(|index| slots.get_mut(index)) {
             Some(slot) => {
                 preview.duplicates += 1;

@@ -325,7 +325,15 @@ export type ImportApproval = { added: Array<string>, changed: Array<string>, unc
 /**
  * The project does not exist yet and will be added.
  */
-new_project: boolean, };
+new_project: boolean, 
+/**
+ * The repository a new project would belong to. Every checkout of it uses the project.
+ */
+origin: string | null, 
+/**
+ * The program that asks, when it is not the `ssp` of this agent.
+ */
+program: string | null, };
 
 /**
  * See [`crate::Request::ImportEnv`].

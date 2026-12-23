@@ -6,7 +6,7 @@
 use crate::{
     activity::{NewActivity, RunDetail},
     agent::{Agent, Catalog, State, error},
-    caller::CliCheck,
+    caller::{CallerFacts, CliCheck},
     clock, content,
     rules::{self, Question, SHORT_RULE_MS, ShortRule},
     session::Connection,
@@ -29,7 +29,7 @@ const MAX_IMPORT_BYTES: usize = 1024 * 1024;
 const MAX_ORIGIN_CHARS: usize = 500;
 const MAX_NAME_CHARS: usize = 80;
 /// How long an outcome waits to be collected after its ticket ran out.
-const COLLECT_MS: i64 = 60_000;
+pub(crate) const COLLECT_MS: i64 = 60_000;
 
 /// A held run or import.
 pub(crate) struct Ticket {
@@ -69,6 +69,8 @@ struct ImportAsk {
     values: Vec<NamedValue>,
     folder: String,
     caller: Caller,
+    /// The program that asks, when it is not the `ssp` of this agent.
+    program: Option<String>,
 }
 
 enum Phase {
@@ -111,6 +113,17 @@ impl Ticket {
     pub fn wait_for_unlock(&mut self) {
         if matches!(self.phase, Phase::Approval(_) | Phase::Cleared(_)) {
             self.phase = Phase::Unlock;
+        }
+    }
+
+    /// Fails the ticket, because the vault it was for is no longer the one of this device.
+    pub fn vault_replaced(&mut self, collect_until: i64) {
+        if self.is_open() {
+            self.phase = Phase::Failed(error(
+                ErrorCode::Conflict,
+                "the vault was replaced while this was waiting, ask again",
+            ));
+            self.deadline = collect_until;
         }
     }
 
@@ -286,6 +299,8 @@ fn import_target(catalog: &Catalog, ask: &ImportAsk) -> Result<Target, ProtoErro
         changed: BTreeSet::new(),
         unchanged: 0,
         new_project: found.is_none(),
+        origin: origin.clone().filter(|_| found.is_none()),
+        program: None,
     };
     for value in &ask.values {
         let current = catalog.secrets.iter().find(|(_, secret)| {
@@ -597,6 +612,10 @@ impl Agent {
             name: args.name,
             stage: args.stage,
             values: args.values,
+            program: match (self.check_cli)(&connection.caller) {
+                CliCheck::Ours => None,
+                CliCheck::NotOurs(_) => Some(program_name(&connection.caller)),
+            },
             folder: folder.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default(),
             caller: caller_of(connection),
         };
@@ -916,6 +935,13 @@ fn save_rule(state: &mut State, id: Id, rule: Rule) -> Result<(), ProtoError> {
     })
 }
 
+fn program_name(facts: &CallerFacts) -> String {
+    match &facts.executable {
+        Some(path) => path.to_string_lossy().into_owned(),
+        None => "an unknown program".to_owned(),
+    }
+}
+
 fn caller_of(connection: &Connection) -> Caller {
     let facts = &connection.caller;
 
@@ -960,7 +986,8 @@ fn new_approval(
 }
 
 fn import_approval(state: &State, ask: &ImportAsk) -> Result<Box<Approval>, ProtoError> {
-    let target = import_target(&Catalog::read(state.open()?)?, ask)?;
+    let mut target = import_target(&Catalog::read(state.open()?)?, ask)?;
+    target.changes.program.clone_from(&ask.program);
 
     new_approval(
         ApprovalKind::Import(target.changes),

@@ -7,7 +7,16 @@ function request(id: string, asked_at: number): Approval {
     id,
     asked_at,
     expires_at: asked_at + 1_000,
-    kind: { import: { added: [], changed: [], unchanged: 0, new_project: false } },
+    kind: {
+      import: {
+        added: [],
+        changed: [],
+        unchanged: 0,
+        new_project: false,
+        origin: null,
+        program: null,
+      },
+    },
     project: "demo",
     project_name: "Demo",
     stage: "dev",

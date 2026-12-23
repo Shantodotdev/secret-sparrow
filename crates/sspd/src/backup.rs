@@ -39,7 +39,9 @@ impl Agent {
             state.settings = settings;
         }
         let open = state.open_mut()?;
-        let vault = files::read_limited(&open.store().vault_path(), MAX_FILE_LEN)?;
+        // Sealed again from the open vault, so a file that was damaged or swapped on the disk
+        // never becomes the backup.
+        let vault = open.sealed_copy(at)?;
         files::write_atomic(&path, &vault)?;
         open.change_record(|record| record.last_backup_at = Some(at))?;
         self.record(state, NewActivity::new(ActivityEvent::BackedUp), RunDetail::default());
@@ -78,7 +80,7 @@ impl Agent {
         let _gate = self.gate();
         self.check_backoff()?;
         let secret_key = self.secret_key(&copy.id())?;
-        self.count_attempt(copy.unlock(&args.password, &secret_key).map(drop))?;
+        self.count_failure(copy.unlock(&args.password, &secret_key).map(drop))?;
 
         let mut state = self.session_state(connection, token)?;
         state.open()?;

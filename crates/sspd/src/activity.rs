@@ -4,7 +4,7 @@
 //! and the vault are bound into the seal, so records cannot be moved, repeated or taken from
 //! another vault. A record that does not open is skipped.
 
-use crate::{content::ProjectRun, open::OpenVault};
+use crate::{clock, content::ProjectRun, open::OpenVault};
 use serde::{Deserialize, Serialize};
 use ssp_core::{
     Error, Id, Result,
@@ -129,7 +129,9 @@ impl ActivityLog {
                 _ => skipped = true,
             }
         }
-        if skipped || log.entries.len() > MAX_ENTRIES {
+        if log.entries.is_empty() && !data.is_empty() {
+            log.set_aside();
+        } else if skipped || log.entries.len() > MAX_ENTRIES {
             log.compact(open.env().activity());
         }
 
@@ -215,6 +217,14 @@ impl ActivityLog {
         });
         if let Err(error) = written {
             tracing::warn!("an activity entry was not saved: {error}");
+        }
+    }
+
+    /// Keeps a log that this vault cannot read, which is most likely the one of another vault.
+    fn set_aside(&self) {
+        let aside = self.path.with_extension(format!("log.replaced-{}", clock::wall_ms()));
+        if let Err(error) = std::fs::rename(&self.path, aside) {
+            tracing::warn!("the unreadable activity log could not be kept: {error}");
         }
     }
 
@@ -388,6 +398,10 @@ mod tests {
         let other = vault(&folder.path().join("other"));
         fs::copy(&path, other.store().folder().join(FILE)).unwrap();
         assert!(ActivityLog::load(&other).list(None, 10).is_empty());
+        // It is the only copy of another vault's history, so it is put aside.
+        assert!(fs::read_dir(other.store().folder()).unwrap().any(|file| {
+            file.unwrap().file_name().to_string_lossy().starts_with("activity.log.replaced-")
+        }));
     }
 
     #[test]
