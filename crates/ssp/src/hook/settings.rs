@@ -9,13 +9,15 @@ use serde::{
 use std::{
     env, fmt, fs,
     io::{Read, Write},
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 
 const MATCHER: &str = "Bash|Read";
 const MAX_LEN: u64 = 1024 * 1024;
 const BACKUP_SUFFIX: &str = ".ssp-backup";
+/// Where `ssp` is copied when it runs from an `AppImage`, below the home folder.
+const COPY: &str = ".local/share/secret-sparrow/bin/ssp";
 
 /// JSON that keeps the order of its members, which `serde_json::Value` does not.
 enum Json {
@@ -244,12 +246,62 @@ fn installed(json: &Json) -> Vec<(&str, &str)> {
         .collect()
 }
 
+/// Whether the hook is in the settings and the program it names can be run safely.
 pub fn status(path: &Path) -> Result<State, Failure> {
     let (_, json) = load(path)?;
 
     Ok(installed(&json)
-        .first()
-        .map_or(State::Missing, |(_, command)| State::Installed((*command).to_owned())))
+        .into_iter()
+        .find(|(_, command)| program_is_there(command))
+        .map_or(State::Missing, |(_, command)| State::Installed(command.to_owned())))
+}
+
+/// Whether the program of a hook command is a plain file of this user or of root.
+fn program_is_there(command: &str) -> bool {
+    let commands = words::split(command).unwrap_or_default();
+    let program = commands.first().and_then(|command| command.words.first()).map(Path::new);
+    let info = program.filter(|path| path.is_absolute()).and_then(|path| fs::metadata(path).ok());
+
+    info.is_some_and(|info| {
+        info.is_file() && (info.uid() == ssp_core::files::own_uid() || info.uid() == 0)
+    })
+}
+
+/// The path of `ssp` that the hook can rely on. An `AppImage` is mounted at a path that is gone
+/// after it quits, so from there the program is copied to the home folder first.
+fn lasting_program() -> Result<PathBuf, Failure> {
+    let current = env::current_exe().map_err(|_| Failure::new("the path of ssp cannot be read"))?;
+    let mounted = env::var_os("APPDIR")
+        .map(PathBuf::from)
+        .is_some_and(|folder| folder.is_absolute() && current.starts_with(folder))
+        || current.to_string_lossy().contains("/.mount_");
+    if !mounted {
+        return Ok(current);
+    }
+
+    let home = env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute())
+        .ok_or_else(|| Failure::new("HOME is not set, so ssp has no place to copy itself to"))?;
+    let copy = home.join(COPY);
+    copy_program(&current, &copy)
+        .ok_or_else(|| Failure::new(format!("ssp could not be copied to {}", shown(&copy))))?;
+
+    Ok(copy)
+}
+
+/// Puts a program at `to` in one step, unless the same one is there already.
+fn copy_program(from: &Path, to: &Path) -> Option<()> {
+    ssp_core::files::private_dir(to.parent()?).ok()?;
+    let program = fs::read(from).ok()?;
+    let same = fs::symlink_metadata(to)
+        .is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o777 == 0o755)
+        && fs::read(to).is_ok_and(|old| old == program);
+    if same {
+        return Some(());
+    }
+
+    write(to, &program, 0o755)
 }
 
 /// Takes our commands out, with the entries and lists that become empty. Says whether any was there.
@@ -284,15 +336,16 @@ fn strip(json: &mut Json) -> bool {
 
 /// Adds the hook. Returns its command and whether the file changed.
 pub fn install(path: &Path) -> Result<(String, bool), Failure> {
-    let program = env::current_exe()
-        .ok()
-        .and_then(|path| path.to_str().map(str::to_owned))
-        .ok_or_else(|| Failure::new("the path of ssp cannot be read"))?;
+    // Settings that will be refused are refused before anything is copied.
+    let (text, mut json) = load(path)?;
+    let program = lasting_program()?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| Failure::new("the path of ssp is not text"))?;
     let plain = program.bytes().all(|c| c.is_ascii_alphanumeric() || b"/._-".contains(&c));
     let program = if plain { program } else { format!("'{}'", program.replace('\'', r"'\''")) };
     let command = format!("{program} hook {EVENT}");
 
-    let (text, mut json) = load(path)?;
     if installed(&json) == [(MATCHER, command.as_str())] {
         return Ok((command, false));
     }

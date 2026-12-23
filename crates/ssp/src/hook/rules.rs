@@ -29,7 +29,7 @@ pub fn check_read(path: &str) -> Option<&'static str> {
         return Some(PROCESS);
     }
 
-    is_vault(path).then_some(VAULT)
+    (is_vault_file(path) || in_vault_folder(path)).then_some(VAULT)
 }
 
 fn script_reason(script: &str, depth: usize) -> Option<&'static str> {
@@ -41,7 +41,7 @@ fn script_reason(script: &str, depth: usize) -> Option<&'static str> {
 }
 
 fn command_reason(command: &Command, depth: usize) -> Option<&'static str> {
-    if command.redirects.iter().any(|path| is_vault(path)) {
+    if command.redirects.iter().any(|path| check_read(path) == Some(VAULT)) {
         return Some(VAULT);
     }
     if command.redirects.iter().any(|path| is_process_environment(path)) {
@@ -76,7 +76,7 @@ fn strip(mut words: &[String]) -> &[String] {
         let takes_value: &[&str] = match name {
             "sudo" => &["-u", "-g", "-h", "-p", "-C", "-T", "-r", "-t"],
             "nice" => &["-n"],
-            "timeout" => &["-s", "-k"],
+            "timeout" => &["-s", "-k", "--signal", "--kill-after"],
             "exec" => &["-a"],
             "command" | "builtin" | "nohup" | "time" | "setsid" | "stdbuf" => &[],
             _ => return words,
@@ -115,6 +115,7 @@ fn words_reason(words: &[String], depth: usize) -> Option<&'static str> {
         "export" => (args.is_empty() || has_flag(args, 'p')).then_some(ENVIRONMENT),
         "declare" | "typeset" => declare_reason(args),
         "set" => args.is_empty().then_some(ENVIRONMENT),
+        "ps" => shows_environments(args).then_some(ENVIRONMENT),
         "ssp" => ssp_reason(args, depth),
         "sh" | "bash" | "zsh" | "dash" => {
             let option = args.iter().position(|arg| {
@@ -124,6 +125,37 @@ fn words_reason(words: &[String], depth: usize) -> Option<&'static str> {
         }
         "eval" => script_reason(&args.join(" "), depth + 1),
         _ => None,
+    })
+}
+
+/// Whether `ps` is given the BSD option `e`, which adds each process's environment. `-e` with a
+/// dash only selects processes.
+fn shows_environments(args: &[String]) -> bool {
+    const LONG: [&str; 12] = [
+        "--format", "--sort", "--pid", "--ppid", "--user", "--User", "--group", "--Group", "--tty",
+        "--sid", "--cols", "--width",
+    ];
+
+    let mut value = false;
+    args.iter().any(|arg| {
+        if std::mem::take(&mut value) {
+            return false;
+        }
+        if arg.starts_with("--") {
+            value = LONG.contains(&arg.as_str());
+            return false;
+        }
+        if let Some(flags) = arg.strip_prefix('-') {
+            value = flags.ends_with(['o', 'O', 'C', 'u', 'U', 'p', 'g', 'G', 't', 'q', 's', 'k']);
+            return false;
+        }
+        // Process ids and column lists are not options.
+        if !arg.bytes().all(|c| c.is_ascii_alphabetic()) {
+            return false;
+        }
+        value = arg.ends_with(['o', 'O', 'U', 'p', 'q', 't', 'k']);
+
+        arg.contains('e')
     })
 }
 
@@ -199,9 +231,9 @@ fn reads_secrets(program: &str, first: &str, args: &[String]) -> Option<&'static
         }
         if matches!(arg.as_str(), "-m" | "--message" | "--grep") {
             skip = true;
-        } else if searches && matches!(arg.as_str(), "-e" | "--regexp") {
+        } else if searches && takes_search_value(arg) {
             skip = true;
-            pattern_seen = true;
+            pattern_seen |= arg == "--regexp" || (!arg.starts_with("--") && arg.ends_with('e'));
         } else if searches && !pattern_seen && !arg.starts_with('-') {
             pattern_seen = true;
         } else {
@@ -209,25 +241,49 @@ fn reads_secrets(program: &str, first: &str, args: &[String]) -> Option<&'static
         }
     }
 
-    if paths.iter().any(|path| is_vault(path)) {
+    let reads = READERS.contains(&program);
+    // The bare file name is often only text, such as a pattern for `find -name` or a test name.
+    if paths.iter().any(|path| in_vault_folder(path) || (reads && is_vault_file(path))) {
         return Some(VAULT);
     }
-    let reads = READERS.contains(&program);
 
     (reads && paths.iter().any(|path| is_process_environment(path))).then_some(PROCESS)
+}
+
+/// Whether an option of `grep` or `rg` is followed by its value.
+fn takes_search_value(option: &str) -> bool {
+    const LONG: [&str; 8] = [
+        "--regexp",
+        "--glob",
+        "--type",
+        "--type-not",
+        "--context",
+        "--after-context",
+        "--before-context",
+        "--max-count",
+    ];
+    // Also the last of several short options, as in `-rnA`.
+    let short = option.strip_prefix('-').is_some_and(|flags| {
+        flags.bytes().all(|c| c.is_ascii_alphabetic())
+            && flags.ends_with(['A', 'B', 'C', 'e', 'g', 'm', 't', 'T'])
+    });
+
+    short || LONG.contains(&option)
 }
 
 fn is_process_environment(word: &str) -> bool {
     !word.contains(char::is_whitespace) && word.contains("/proc/") && word.ends_with("/environ")
 }
 
-/// Whether a word is a path to the vault file or into its folder.
-fn is_vault(word: &str) -> bool {
+fn is_vault_file(word: &str) -> bool {
+    !word.contains(char::is_whitespace) && base_name(word) == "vault.ssv"
+}
+
+/// Whether a word is a path into the vault's folder. The copy of `ssp` that the hook runs from an
+/// `AppImage` is kept there too, and may be named.
+fn in_vault_folder(word: &str) -> bool {
     if word.contains(char::is_whitespace) {
         return false;
-    }
-    if base_name(word) == "vault.ssv" {
-        return true;
     }
 
     // Read once: a long command has many words.
@@ -243,8 +299,9 @@ fn is_vault(word: &str) -> bool {
 
     folders.into_iter().chain(CUSTOM.as_deref()).any(|folder| {
         word.match_indices(folder).any(|(at, _)| {
-            let after = word[at + folder.len()..].chars().next();
-            after.is_none_or(|c| c == '/' || c == '*')
+            let rest = &word[at + folder.len()..];
+            let after = rest.chars().next();
+            rest != "/bin/ssp" && after.is_none_or(|c| c == '/' || c == '*')
         })
     })
 }
@@ -291,6 +348,20 @@ mod tests {
             "ls $HOME/.local/share/secret-sparrow",
             "cp \"$XDG_DATA_HOME/secret-sparrow/vault.ssv\" /tmp/x",
             "base64 < ./vault.ssv",
+            "sudo cat vault.ssv",
+            "rg -S KEY vault.ssv",
+            "grep -A 3 KEY vault.ssv",
+            "grep -rne KEY vault.ssv",
+            "find ~/.local/share/secret-sparrow -type f",
+            "ssp run -- cat vault.ssv",
+            "timeout --signal KILL 5 env",
+            "timeout --kill-after 2 5 printenv",
+            "ps eww",
+            "ps auxe",
+            "ps -o pid e",
+            "[[ -n $x ]] && env",
+            "[[ a ]];env",
+            "x=($(printenv))",
             "echo \"$(printenv)\"",
             "echo `env`",
             "(printenv)",
@@ -313,6 +384,22 @@ mod tests {
             "git commit -m 'block printenv and env'",
             "git commit -m \"$(cat <<'EOF'\nfeat: refuse printenv\n\nenv\nEOF\n)\"",
             "git log --grep vault.ssv",
+            "git log -p -S vault.ssv",
+            "find . -name vault.ssv",
+            "grep -A 3 vault.ssv docs",
+            "grep -rnC 2 vault.ssv docs",
+            "rg -g \"*.rs\" vault.ssv",
+            "cargo test -- --exact vault.ssv",
+            "[[ $x == (env|set) ]]",
+            "arr+=(env)",
+            "arr=(\n  printenv\n  set\n)",
+            "ps -e",
+            "ps -ef",
+            "ps aux",
+            "ps -o pid,etime -p 1",
+            "ps -u demo",
+            "ps U demo",
+            "~/.local/share/secret-sparrow/bin/ssp ls",
             "git grep -n vault.ssv",
             "grep -rn printenv src/",
             "rg '/proc/self/environ' crates/",

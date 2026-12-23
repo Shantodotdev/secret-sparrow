@@ -4,7 +4,11 @@
 
 mod support;
 
-use std::{io::Write, os::unix::fs::symlink, process::Stdio};
+use std::{
+    io::Write,
+    os::unix::fs::{PermissionsExt, symlink},
+    process::Stdio,
+};
 use support::*;
 
 fn hook(sandbox: &Sandbox, args: &[&str], event: &[u8]) -> Ran {
@@ -110,4 +114,27 @@ fn a_linked_settings_file_is_written_at_its_target() {
 
     assert!(std::fs::symlink_metadata(sandbox.path("config/settings.json")).unwrap().is_symlink());
     assert!(sandbox.read("dotfiles/claude.json").contains("claude-pretooluse"));
+}
+
+#[test]
+fn from_an_appimage_the_hook_runs_a_copy_that_stays() {
+    let sandbox = Sandbox::new();
+    let mounted = sandbox.path(".mount_invented/usr/bin/ssp");
+    std::fs::create_dir_all(mounted.parent().unwrap()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_ssp"), &mounted).unwrap();
+    let mut command = std::process::Command::new(&mounted);
+    command.arg("install-hook").env_clear().env("HOME", sandbox.path("home"));
+    Ran::from(command.output().unwrap()).ok();
+    std::fs::remove_dir_all(sandbox.path(".mount_invented")).unwrap();
+
+    let copy = sandbox.path("home/.local/share/secret-sparrow/bin/ssp");
+    assert_eq!(std::fs::metadata(&copy).unwrap().permissions().mode() & 0o777, 0o755);
+    assert!(sandbox.read("home/.claude/settings.json").contains(copy.to_str().unwrap()));
+    let status = sandbox.ssp(&["install-hook", "--status", "--json"]);
+    assert_eq!(parsed(&status.ok().out)["installed"], true);
+
+    // A hook whose program is gone does not guard anything.
+    std::fs::remove_file(&copy).unwrap();
+    let status = sandbox.ssp(&["install-hook", "--status", "--json"]);
+    assert_eq!(parsed(&status.ok().out)["installed"], false);
 }

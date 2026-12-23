@@ -34,6 +34,8 @@ struct Current {
     /// The next word ends a here-document; `true` means tabs before it are dropped.
     heredoc: Option<bool>,
     pending: Vec<(String, bool)>,
+    /// Inside `[[ ... ]]`, where `(`, `|`, `<` and the like are not the shell's operators.
+    test: bool,
 }
 
 impl Current {
@@ -48,12 +50,19 @@ impl Current {
         } else if std::mem::take(&mut self.redirect) {
             self.command.redirects.push(word);
         } else {
+            let keyword = |word: &String| ["if", "while", "until", "elif", "!"].contains(&&**word);
+            if word == "[[" && self.command.words.iter().all(keyword) {
+                self.test = true;
+            } else if word == "]]" {
+                self.test = false;
+            }
             self.command.words.push(word);
         }
     }
 
     fn end_command(&mut self, found: &mut Vec<Command>) {
         self.end_word();
+        self.test = false;
         let command = std::mem::take(&mut self.command);
         if command != Command::default() {
             found.push(command);
@@ -86,6 +95,13 @@ impl Parser {
 
         let mut current = Current::default();
         while let Some(c) = self.next() {
+            if current.test && "()|&;<>\n".contains(c) {
+                current.end_word();
+                // Still inside, unless that word was `]]`.
+                if current.test {
+                    continue;
+                }
+            }
             match c {
                 ' ' | '\t' | '\r' => current.end_word(),
                 '\n' => {
@@ -99,6 +115,8 @@ impl Parser {
                 }
                 '&' if self.peek() == Some('>') => current.end_word(),
                 ';' | '&' | '|' => current.end_command(&mut self.found),
+                // The list of `name=(...)` is data.
+                '(' if current.word.as_deref().is_some_and(starts_array) => self.array(depth)?,
                 '(' => {
                     current.end_command(&mut self.found);
                     self.list(Some(')'), depth + 1)?;
@@ -124,6 +142,31 @@ impl Parser {
         current.end_command(&mut self.found);
 
         end.is_none().then_some(())
+    }
+
+    /// Passes over the words of an array. Only substitutions in it run commands.
+    fn array(&mut self, depth: usize) -> Option<()> {
+        let mut element = Current::default();
+        loop {
+            match self.next()? {
+                ')' => return Some(()),
+                '(' => self.list(Some(')'), depth + 1)?,
+                '\'' => self.single(element.word.get_or_insert_default())?,
+                '"' => self.double(&mut element, depth)?,
+                '`' => self.backticks(depth)?,
+                '$' => self.dollar(&mut element, depth)?,
+                '\\' => {
+                    self.next()?;
+                }
+                '#' if element.word.is_none() => {
+                    while self.peek().is_some_and(|c| c != '\n') {
+                        self.at += 1;
+                    }
+                }
+                ' ' | '\t' | '\r' | '\n' => element.word = None,
+                c => element.push(c),
+            }
+        }
     }
 
     fn redirect(&mut self, c: char, current: &mut Current, depth: usize) -> Option<()> {
@@ -264,6 +307,14 @@ impl Parser {
     }
 }
 
+/// Whether a word is `name=` or `name+=`, which a `(` turns into an array.
+fn starts_array(word: &str) -> bool {
+    word.strip_suffix('=').is_some_and(|name| {
+        let name = name.strip_suffix('+').unwrap_or(name);
+        !name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,6 +339,17 @@ mod tests {
         assert_eq!(words(script), [vec!["cat"], vec!["next"]]);
         let script = "git commit -m \"$(cat <<EOF\nit's printenv\nEOF\n)\"";
         assert_eq!(words(script).len(), 2);
+    }
+
+    #[test]
+    fn tests_and_arrays_are_not_commands() {
+        assert_eq!(
+            words("[[ $x == (a|b) ]];c"),
+            [vec!["[[", "$x", "==", "a", "b", "]]"], vec!["c"]]
+        );
+        assert_eq!(words("if [[ a < b ]]&&c"), [vec!["if", "[[", "a", "b", "]]"], vec!["c"]]);
+        assert_eq!(words("x+=(a 'b)' $(inner)) d"), [vec!["inner"], vec!["x+=", "d"]]);
+        assert!(split("x=(a").is_none());
     }
 
     #[test]
