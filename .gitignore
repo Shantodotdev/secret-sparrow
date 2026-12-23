@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+target/
+dist/
+.tanstack/
+*.tsbuildinfo
+desktop/src-tauri/gen/
+
+# Vaults, environment files and keys
+*.ssv
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.1pux
+*.kdbx
+
+# IDE and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local agent settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Logs and test output
+*.log
+output/
+test-results/
+playwright-report/
