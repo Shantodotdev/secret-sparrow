@@ -1,0 +1,13 @@
+# Generated
+Cargo.lock
+bun.lock
+desktop/src-tauri/gen/
+desktop/src-tauri/target/
+dist/
+dist-mock/
+target/
+web/src/lib/api/bindings.ts
+web/src/routeTree.gen.ts
+
+# Written by hand before Prettier covered them
+.claude/

@@ -1,0 +1,36 @@
+{
+  "name": "@secret-sparrow/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun vite dev",
+    "dev:mock": "bun --bun vite dev --mode mock --port 5199",
+    "build": "bun --bun vite build",
+    "build:mock": "bun --bun vite build --mode mock --outDir dist-mock",
+    "routes": "bun --bun tsr generate",
+    "typecheck": "bun --bun tsr generate && bun --bun tsc --noEmit",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-virtual": "3.15.4",
+    "@tauri-apps/api": "2.13.0",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@tanstack/router-cli": "1.168.2",
+    "@tanstack/router-plugin": "1.170.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.5"
+  }
+}
