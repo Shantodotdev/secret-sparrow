@@ -1,6 +1,6 @@
 # Secret Sparrow: developer commands. CI runs the same targets.
 
-.PHONY: help install install-linux dev-web dev-desktop build build-web bundle icons check check-rust check-deny check-web test test-rust test-bindings test-web bindings format fuzz clean
+.PHONY: help install install-linux dev-web dev-desktop build build-web bundle icons check check-rust check-deny check-web test test-rust test-bindings test-web test-installed bindings format fuzz clean
 
 help:
 	@echo "Setup"
@@ -14,6 +14,7 @@ help:
 	@echo "Checks and tests"
 	@echo "  make check         Formatting, lints, licenses, advisories and types"
 	@echo "  make test          Every test suite"
+	@echo "  make test-installed  Run the release agent and CLI against each other"
 	@echo "  make fuzz          Fuzz the vault parser for a minute (needs nightly and cargo-fuzz)"
 	@echo ""
 	@echo "  make build         Release build of the agent, CLI and app"
@@ -68,6 +69,11 @@ test:
 
 test-rust:
 	cargo test --locked --workspace
+
+# Release builds protect their processes, which can only be tested with the real files.
+test-installed:
+	cargo build --locked --release -p sspd -p ssp
+	SSP_BIN_DIR="$(CURDIR)/target/release" cargo test --locked -p sspd --test installed -- --ignored
 
 test-bindings:
 	cargo test --locked -p ssp-proto --features ts --test bindings

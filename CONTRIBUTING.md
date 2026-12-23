@@ -8,7 +8,7 @@ You need Linux, [Rust](https://rustup.rs) (the version in `rust-toolchain.toml` 
 
 ```sh
 sudo apt install build-essential pkg-config libsodium-dev libudev-dev \
-  libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev
+  libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
 make install
 ```
 
